@@ -172,8 +172,8 @@ export default function AdminDashboard() {
                     tickFormatter={(value) => `$${value}`}
                   />
                   <Tooltip 
-                    formatter={(value: number) => [formatCurrency(value), 'Revenue']}
-                    labelFormatter={formatDate}
+                    formatter={(value) => [formatCurrency(Number(value)), 'Revenue']}
+                    labelFormatter={(label) => formatDate(String(label))}
                   />
                   <Line 
                     type="monotone" 
@@ -202,8 +202,8 @@ export default function AdminDashboard() {
                   />
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip 
-                    formatter={(value: number) => [value, 'Orders']}
-                    labelFormatter={formatDate}
+                    formatter={(value) => [Number(value), 'Orders']}
+                    labelFormatter={(label) => formatDate(String(label))}
                   />
                   <Bar dataKey="orders" fill="#10b981" radius={[4, 4, 0, 0]} />
                 </BarChart>

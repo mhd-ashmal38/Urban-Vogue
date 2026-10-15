@@ -5,6 +5,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import Profile from './pages/Profile'
 import ForgotPassword from './pages/ForgotPassword'
+import VerifyCode from './pages/VerifyCode'
 import ResetPassword from './pages/ResetPassword'
 import AdminDashboard from './pages/AdminDashboard'
 import Products from './pages/Products'
@@ -20,24 +21,26 @@ import OrderDetails from './pages/OrderDetails'
 import AdminOrderDetails from './pages/AdminOrderDetails'
 import AdminOrders from './pages/AdminOrders'
 import ProtectedRoute from './components/ProtectedRoute'
-import Navbar from './components/Navbar'
-import './App.css'
+import GuestRoute from './components/GuestRoute'
+import MainLayout from './components/layout/MainLayout'
 
 function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-screen w-screen overflow-x-hidden">
-        <Navbar />
-        <Routes>
+      <Routes>
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/verify-code" element={<VerifyCode />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+        </Route>
+        <Route element={<MainLayout />}>
           <Route path="/" element={<Home />} />
           <Route path="/home" element={<Home />} />
           <Route path="/products" element={<Products />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/cart" element={<Cart />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
           <Route
             path="/profile"
             element={
@@ -126,13 +129,9 @@ function App() {
               </ProtectedRoute>
             }
           />
-        </Routes>
-        <Toaster 
-          position="top-right"
-          richColors
-          closeButton
-        />
-      </div>
+        </Route>
+      </Routes>
+      <Toaster position="top-right" richColors closeButton />
     </BrowserRouter>
   )
 }

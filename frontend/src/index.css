@@ -1,1 +1,142 @@
+/*
+ * Urban Vogue design system.
+ * tokens.css is the single source of truth (design/design-system); it is imported
+ * as-is and mapped into Tailwind below. Never hard-code colours, fonts or sizes in
+ * components: add a token here instead.
+ *
+ * tokens.css is unlayered, so its --font-sans, --radius-* and --shadow-* values
+ * override Tailwind's defaults: `font-sans`, `rounded-md` (12px) and `rounded-lg`
+ * (20px) all follow the design system.
+ */
+@import "../../design/design-system/tokens.css";
 @import "tailwindcss";
+
+/* Values taken from the auth mockups (design/screens) that have no token of their own. */
+:root {
+  --auth-panel-shade: color-mix(in srgb, var(--accent-500), black 32%);
+  --auth-panel-muted: var(--accent-100);
+}
+[data-theme="dark"] {
+  --auth-panel-muted: color-mix(in srgb, var(--on-brand) 80%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --auth-panel-muted: color-mix(in srgb, var(--on-brand) 80%, transparent);
+  }
+}
+
+@theme inline {
+  /* Design system colours: bg-surface-0, text-ink-600, border-border-control … */
+  --color-surface-0: var(--surface-0);
+  --color-surface-50: var(--surface-50);
+  --color-surface-100: var(--surface-100);
+  --color-border-200: var(--border-200);
+  --color-border-control: var(--border-control);
+  --color-ink-900: var(--ink-900);
+  --color-ink-600: var(--ink-600);
+  --color-ink-500: var(--ink-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-200: var(--brand-200);
+  --color-brand-100: var(--brand-100);
+  --color-on-brand: var(--on-brand);
+  --color-accent-500: var(--accent-500);
+  --color-accent-600: var(--accent-600);
+  --color-accent-100: var(--accent-100);
+  --color-success-600: var(--success-600);
+  --color-error-600: var(--error-600);
+  --color-error-100: var(--error-100);
+  --color-warning-600: var(--warning-600);
+  --color-warning-100: var(--warning-100);
+  --color-focus-ring: var(--focus-ring);
+  --color-auth-panel-shade: var(--auth-panel-shade);
+  --color-auth-panel-muted: var(--auth-panel-muted);
+
+  /* shadcn/ui semantic colours, pointed at the design system */
+  --color-background: var(--surface-0);
+  --color-foreground: var(--ink-900);
+  --color-card: var(--surface-0);
+  --color-card-foreground: var(--ink-900);
+  --color-popover: var(--surface-0);
+  --color-popover-foreground: var(--ink-900);
+  --color-primary: var(--brand-600);
+  --color-primary-foreground: var(--on-brand);
+  --color-secondary: var(--surface-100);
+  --color-secondary-foreground: var(--ink-900);
+  --color-muted: var(--surface-100);
+  --color-muted-foreground: var(--ink-600);
+  --color-destructive: var(--error-600);
+  --color-border: var(--border-200);
+  --color-input: var(--border-control);
+  --color-ring: var(--focus-ring);
+
+  /* Sizes: h-control-md, h-control-sm */
+  --spacing-control-md: var(--control-md);
+  --spacing-control-sm: var(--control-sm);
+}
+
+@theme {
+  --font-display: "Bodoni Moda", Didot, "Times New Roman", serif;
+
+  /*
+   * Type scale. body-lg, body-md and caption match Tailwind's text-base, text-sm
+   * and text-xs exactly. The tokens.css `.overline` class is not used because it
+   * collides with Tailwind's text-decoration utility of the same name.
+   */
+  --text-overline: 11px;
+  --text-overline--line-height: 16px;
+  --text-overline--letter-spacing: 0.08em;
+
+  /* Sizes used by the auth mockups beyond the core type scale */
+  --text-label-action: 13px;
+  --text-label-action--line-height: 20px;
+  --text-button: 15px;
+  --text-button--line-height: 1;
+  --text-lead: 15px;
+  --text-lead--line-height: 22px;
+  --text-auth-title: 40px;
+  --text-auth-title--line-height: 1.1;
+  --text-auth-title--letter-spacing: -0.015em;
+  --text-auth-title-mobile: 30px;
+  --text-auth-title-mobile--line-height: 1.1;
+  --text-auth-title-mobile--letter-spacing: -0.015em;
+  --text-otp: 22px;
+  --text-otp--line-height: 1;
+  --text-auth-title-mobile-lg: 32px;
+  --text-auth-title-mobile-lg--line-height: 1.1;
+  --text-auth-title-mobile-lg--letter-spacing: -0.015em;
+  --text-wordmark: 16px;
+  --text-wordmark--line-height: 1;
+  --text-wordmark--letter-spacing: 0.14em;
+  --text-wordmark-mobile: 13px;
+  --text-wordmark-mobile--line-height: 1;
+  --text-wordmark-mobile--letter-spacing: 0.14em;
+  --text-statement: 56px;
+  --text-statement--line-height: 1.02;
+  --text-statement--letter-spacing: -0.02em;
+  --text-statement-mobile: 34px;
+  --text-statement-mobile--line-height: 1.02;
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+
+  body {
+    margin: 0;
+    background: var(--surface-0);
+    color: var(--ink-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  input::placeholder {
+    color: var(--ink-500);
+  }
+}

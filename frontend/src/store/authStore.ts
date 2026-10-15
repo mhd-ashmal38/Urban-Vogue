@@ -1,11 +1,33 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import { useCartStore } from './cartStore'
 
+const REMEMBER_KEY = 'auth-remember'
+
+/**
+ * "Keep me signed in": remembered sessions live in localStorage and survive a
+ * browser restart; others live in sessionStorage and end with the tab.
+ */
+const authStorage: StateStorage = {
+  getItem: (name) => localStorage.getItem(name) ?? sessionStorage.getItem(name),
+  setItem: (name, value) => {
+    const remember = localStorage.getItem(REMEMBER_KEY) !== 'false'
+    const [target, other] = remember
+      ? [localStorage, sessionStorage]
+      : [sessionStorage, localStorage]
+    target.setItem(name, value)
+    other.removeItem(name)
+  },
+  removeItem: (name) => {
+    localStorage.removeItem(name)
+    sessionStorage.removeItem(name)
+  },
+}
+
 // Define the User type (matches your backend User model)
-interface User {
+export interface User {
   id: string
-  name: string
+  name: string | null
   email: string
   role: 'USER' | 'ADMIN'
   isActive: boolean
@@ -19,7 +41,7 @@ interface AuthStore {
   token: string | null
   refreshToken: string | null
   isAuthenticated: boolean
-  setAuth: (user: User, accessToken: string, refreshToken: string) => void
+  setAuth: (user: User, accessToken: string, refreshToken: string, remember?: boolean) => void
   setToken: (accessToken: string, refreshToken: string) => void
   logout: () => void
   setUser: (user: User) => void
@@ -36,7 +58,8 @@ export const useAuthStore = create<AuthStore>()(
       isAuthenticated: false,
 
       // Set user and both tokens after successful login/register
-      setAuth: (user, accessToken, refreshToken) => {
+      setAuth: (user, accessToken, refreshToken, remember = true) => {
+        localStorage.setItem(REMEMBER_KEY, String(remember))
         set({
           user,
           token: accessToken,
@@ -81,7 +104,8 @@ export const useAuthStore = create<AuthStore>()(
       },
     }),
     {
-      name: 'auth-storage', // Key for localStorage
+      name: 'auth-storage',
+      storage: createJSONStorage(() => authStorage),
     }
   )
 )

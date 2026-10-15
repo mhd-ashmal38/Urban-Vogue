@@ -1,17 +1,8 @@
 import { create } from 'zustand'
-import { cartApi } from '../services/cart'
+import { cartApi, type CartItem } from '../services/cart'
 import { useAuthStore } from './authStore'
 
-export interface CartItem {
-  id?: string
-  productId: string
-  name: string
-  price: number
-  quantity: number
-  size?: string
-  color?: string
-  image?: string
-}
+export type { CartItem }
 
 interface CartStore {
   items: CartItem[]
@@ -125,7 +116,7 @@ export const useCartStore = create<CartStore>()(
                 item.color === color
             )
 
-            if (itemToRemove) {
+            if (itemToRemove?.id) {
               const cart = await cartApi.removeItem(itemToRemove.id)
               set({ items: cart.items })
             }
@@ -172,7 +163,7 @@ export const useCartStore = create<CartStore>()(
                 item.color === color
             )
 
-            if (itemToUpdate) {
+            if (itemToUpdate?.id) {
               const cart = await cartApi.updateItem(itemToUpdate.id, { quantity })
               set({ items: cart.items })
             }

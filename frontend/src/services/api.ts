@@ -1,9 +1,25 @@
-import axios from 'axios'
+import axios, { isAxiosError } from 'axios'
 import { useAuthStore } from '../store/authStore'
+
+export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+
+/**
+ * Turn an API error into copy for the user. NestJS validation errors arrive
+ * as an array of messages; only the first is shown.
+ */
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (isAxiosError<{ message?: string | string[] }>(error)) {
+    const message = error.response?.data?.message
+    if (Array.isArray(message) && message.length > 0) return message[0]
+    if (typeof message === 'string' && message) return message
+    if (!error.response) return "We can't reach Urban Vogue right now. Check your connection and try again."
+  }
+  return fallback
+}
 
 // Create axios instance with base URL
 const api = axios.create({
-  baseURL: 'http://localhost:3000', // Your NestJS backend URL
+  baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -27,6 +43,15 @@ api.interceptors.request.use(
     return Promise.reject(error)
   }
 )
+
+const PUBLIC_AUTH_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  '/auth/verify-reset-code',
+  '/auth/reset-password',
+]
 
 // Flag to prevent multiple simultaneous refresh calls
 let isRefreshing = false
@@ -53,11 +78,10 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config
 
-    // Skip refresh logic for auth endpoints to avoid loops
-    const isAuthEndpoint =
-      originalRequest?.url?.includes('/auth/login') ||
-      originalRequest?.url?.includes('/auth/register') ||
-      originalRequest?.url?.includes('/auth/refresh')
+    // Skip refresh logic for public auth endpoints to avoid loops
+    const isAuthEndpoint = PUBLIC_AUTH_PATHS.some((path) =>
+      originalRequest?.url?.includes(path)
+    )
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       const refreshToken = useAuthStore.getState().refreshToken
@@ -84,7 +108,7 @@ api.interceptors.response.use(
 
       try {
         // Call refresh endpoint directly (not through api to avoid interceptor loop)
-        const response = await axios.post('http://localhost:3000/auth/refresh', {
+        const response = await axios.post(`${API_URL}/auth/refresh`, {
           refreshToken,
         })
 

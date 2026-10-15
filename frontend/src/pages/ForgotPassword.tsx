@@ -1,101 +1,99 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Mail } from 'lucide-react'
-import { toast } from 'sonner'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ArrowRight, Mail } from 'lucide-react'
 import { authApi } from '../services/auth'
+import { getApiErrorMessage } from '../services/api'
+import type { VerifyCodeState } from '../lib/passwordReset'
+import AuthLayout from '../components/auth/AuthLayout'
+import AuthHeading from '../components/auth/AuthHeading'
+import TextLink from '../components/auth/TextLink'
+import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Label } from '../components/ui/label'
-import { P, Small } from '../components/ui/typography'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card'
+import { TextField } from '../components/ui/text-field'
+
+const forgotPasswordSchema = z.object({
+  email: z.email('Enter a valid email, like name@example.com.'),
+})
+
+type ForgotPasswordForm = z.infer<typeof forgotPasswordSchema>
 
 export default function ForgotPassword() {
-  const [email, setEmail] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string }>({})
+  const navigate = useNavigate()
+  const location = useLocation()
+  // "Change email" on the next step comes back here with the email filled in
+  const previousEmail = (location.state as Partial<VerifyCodeState> | null)?.email ?? ''
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const validateForm = () => {
-    const errors: { email?: string } = {}
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<ForgotPasswordForm>({
+    resolver: zodResolver(forgotPasswordSchema),
+    defaultValues: { email: previousEmail },
+  })
 
-    if (!email) {
-      errors.email = 'Email is required'
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      errors.email = 'Invalid email address'
-    }
-
-    setFieldErrors(errors)
-    return Object.keys(errors).length === 0
-  }
-
-  const onSubmit = async (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-
-    if (!validateForm()) {
-      return
-    }
-
-    console.log('Forgot password request for:', email)
-    setIsLoading(true)
+  const onSubmit = async ({ email }: ForgotPasswordForm) => {
+    setSubmitError(null)
 
     try {
       await authApi.forgotPassword({ email })
-      console.log('Forgot password email sent')
-      toast.success('Password reset email sent! Check your inbox.')
-    } catch (err: unknown) {
-      console.error('Forgot password error:', err)
-      const error = err as { response?: { data?: { message?: string } } }
-      toast.error(error.response?.data?.message || 'Failed to send reset email. Please try again.')
-    } finally {
-      setIsLoading(false)
+      navigate('/verify-code', { state: { email } satisfies VerifyCodeState })
+    } catch (error) {
+      setSubmitError(
+        getApiErrorMessage(error, "We couldn't send a code just now. Try again in a moment.")
+      )
     }
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4">
-      <Card className="max-w-md w-[90%] max-h-[90vh] shadow-xl">
-        <CardHeader className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-t-xl">
-          <CardTitle className="text-3xl font-bold text-center text-white">Forgot Password</CardTitle>
-          <CardDescription className="text-center text-blue-100 mt-2">
-            Enter your email to receive a password reset link
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-y-auto flex-1 w-full py-6">
+    <AuthLayout
+      statement="It happens to the best dressed."
+      lead="We'll have you back to browsing in a minute."
+      mobileHeader={{ variant: 'back', to: '/login' }}
+    >
+      <AuthHeading
+        eyebrow="Account help"
+        title="Forgot your password?"
+        lead="Enter the email you shop with and we'll send a 6-digit code to reset it."
+      />
 
-          <div className="space-y-5 w-full">
-            {/* Email Field */}
-            <div className="w-full">
-              <Label>Email</Label>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                icon={<Mail className="w-5 h-5 text-gray-400" />}
-                placeholder="Enter your email"
-              />
-              {fieldErrors.email && (
-                <Small className="text-red-500 mt-1">{fieldErrors.email}</Small>
-              )}
-            </div>
+      {submitError && (
+        <Alert tone="error" title="Code not sent">
+          {submitError}
+        </Alert>
+      )}
 
-            {/* Submit Button */}
-            <Button
-              onClick={onSubmit}
-              disabled={isLoading}
-              className="w-full bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 rounded-lg shadow-md transition-all duration-300"
-            >
-              {isLoading ? 'Sending...' : 'Send Reset Link'}
-            </Button>
-          </div>
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="contents">
+        <TextField
+          id="forgot-email"
+          label="Email address"
+          type="email"
+          icon={Mail}
+          placeholder="you@example.com"
+          autoComplete="email"
+          error={errors.email?.message}
+          {...register('email')}
+        />
 
-          {/* Back to Login */}
-          <P className="text-center mt-6">
-            <Link to="/login" className="text-blue-600 hover:text-blue-800 font-semibold">
-              Back to Login
-            </Link>
-          </P>
-        </CardContent>
-      </Card>
-    </div>
+        <Button
+          type="submit"
+          size="control"
+          className="w-full"
+          loading={isSubmitting}
+          loadingText="Sending code…"
+        >
+          Send reset code
+          <ArrowRight aria-hidden="true" strokeWidth={1.75} />
+        </Button>
+      </form>
+
+      <p className="m-0 text-center text-sm text-ink-600">
+        Remembered it? <TextLink to="/login">Back to log in</TextLink>
+      </p>
+    </AuthLayout>
   )
 }

@@ -1,154 +1,179 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useNavigate, Link } from 'react-router-dom'
-import { User, Mail, Lock } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowRight, Lock, Mail, User } from 'lucide-react'
 import { toast } from 'sonner'
 import { authApi } from '../services/auth'
+import { getApiErrorMessage } from '../services/api'
 import { useAuthStore } from '../store/authStore'
+import { useCartStore } from '../store/cartStore'
+import { newPasswordSchema } from '../lib/password'
+import AuthLayout from '../components/auth/AuthLayout'
+import { LEGAL_LINKS } from '../components/auth/legalLinks'
+import AuthHeading from '../components/auth/AuthHeading'
+import TextLink from '../components/auth/TextLink'
+import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Label } from '../components/ui/label'
-import { P, Small } from '../components/ui/typography'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card'
+import { Checkbox } from '../components/ui/checkbox'
+import { PasswordStrength } from '../components/ui/password-strength'
+import { TextField } from '../components/ui/text-field'
 
-// Zod schema for register validation
-const registerSchema = z
-  .object({
-    name: z.string().min(2, 'Name must be at least 2 characters'),
-    email: z.string().email('Invalid email address'),
-    password: z
-      .string()
-      .min(6, 'Password must be at least 6 characters')
-      .regex(
-        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-        'Password must contain uppercase, lowercase, and number'
-      ),
-  })
-  .refine((data) => data.email === data.email, {
-    message: 'Email must be valid',
-    path: ['email'],
-  })
+const registerSchema = z.object({
+  name: z.string().trim().min(1, 'Enter your full name.').max(100, 'Use 100 characters or fewer.'),
+  email: z.email('Enter a valid email, like name@example.com.'),
+  password: newPasswordSchema,
+  acceptTerms: z
+    .boolean()
+    .refine(Boolean, 'Agree to the Terms and Privacy Policy to create an account.'),
+  marketingOptIn: z.boolean(),
+})
 
-type RegisterFormData = z.infer<typeof registerSchema>
+type RegisterForm = z.infer<typeof registerSchema>
 
 export default function Register() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((state) => state.setAuth)
-  const [isLoading, setIsLoading] = useState(false)
+  const mergeGuestCart = useCartStore((state) => state.mergeGuestCart)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
-  } = useForm<RegisterFormData>({
+    control,
+    formState: { errors, isSubmitting },
+  } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
+    defaultValues: {
+      name: '',
+      email: '',
+      password: '',
+      acceptTerms: false,
+      marketingOptIn: false,
+    },
   })
 
-  const onSubmit = async (data: RegisterFormData) => {
-    setIsLoading(true)
+  const password = useWatch({ control, name: 'password' })
+
+  const onSubmit = async ({ name, email, password, marketingOptIn }: RegisterForm) => {
+    setSubmitError(null)
 
     try {
-      const response = await authApi.register(data)
-      setAuth(response.user, response.accessToken, response.refreshToken)
-      toast.success('Registration successful!')
+      const response = await authApi.register({ name, email, password, marketingOptIn })
 
-      // Redirect based on role (currently all new users are USER)
-      if (response.user.role === 'ADMIN') {
-        navigate('/admin/dashboard')
-      } else {
-        navigate('/products')
+      // Read the guest cart before setAuth starts loading the account's cart
+      const guestItems = useCartStore.getState().items
+      setAuth(response.user, response.accessToken, response.refreshToken)
+
+      if (guestItems.length > 0) {
+        await mergeGuestCart(guestItems)
       }
-    } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } } }
-      toast.error(error.response?.data?.message || 'Registration failed. Please try again.')
-    } finally {
-      setIsLoading(false)
+
+      toast.success("You're in! Welcome to Urban Vogue.")
+      navigate('/products', { replace: true })
+    } catch (error) {
+      setSubmitError(
+        getApiErrorMessage(error, "We couldn't create your account. Try again in a moment.")
+      )
     }
   }
 
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    handleSubmit(onSubmit)(e)
-  }
-
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4">
-      <Card className="max-w-md w-[90%] max-h-[90vh] shadow-xl">
-        <CardHeader className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-t-xl">
-          <CardTitle className="text-3xl font-bold text-center text-white">Create Account</CardTitle>
-          <CardDescription className="text-center text-blue-100 mt-2">Join us today</CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-y-auto flex-1 w-full py-6">
+    <AuthLayout
+      statement="Your wardrobe, curated."
+      lead="Members shop first and check out in seconds."
+      benefits={[
+        'Early access to new drops',
+        'Save your sizes and wishlist',
+        'Track every order in one place',
+      ]}
+      mobileHeader={{ variant: 'back', to: '/login' }}
+      topAction={
+        <>
+          Have an account? <TextLink to="/login">Log in</TextLink>
+        </>
+      }
+    >
+      <AuthHeading
+        eyebrow="Join Urban Vogue"
+        title="Create your account"
+        lead="Save your sizes, build a wishlist and get first look at every drop."
+      />
 
-          <form onSubmit={handleFormSubmit} className="space-y-5">
-            {/* Name Field */}
-            <div className="w-full">
-              <Label>Name</Label>
-              <Input
-                type="text"
-                {...register('name')}
-                icon={<User className="w-5 h-5 text-gray-400" />}
-                placeholder="Enter your name"
-              />
-              {errors.name && (
-                <Small className="text-red-500 mt-1">{errors.name.message}</Small>
-              )}
-            </div>
+      {submitError && (
+        <Alert tone="error" title="We couldn't create your account">
+          {submitError}
+        </Alert>
+      )}
 
-            {/* Email Field */}
-            <div className="w-full">
-              <Label>Email</Label>
-              <Input
-                type="email"
-                {...register('email')}
-                icon={<Mail className="w-5 h-5 text-gray-400" />}
-                placeholder="Enter your email"
-              />
-              {errors.email && (
-                <Small className="text-red-500 mt-1">{errors.email.message}</Small>
-              )}
-            </div>
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="contents">
+        <div className="flex flex-col gap-4">
+          <TextField
+            id="register-name"
+            label="Full name"
+            icon={User}
+            placeholder="Jane Cooper"
+            autoComplete="name"
+            error={errors.name?.message}
+            {...register('name')}
+          />
+          <TextField
+            id="register-email"
+            label="Email address"
+            type="email"
+            icon={Mail}
+            placeholder="you@example.com"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register('email')}
+          />
+          <div className="flex flex-col gap-2.5">
+            <TextField
+              id="register-password"
+              label="Password"
+              type="password"
+              icon={Lock}
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+              error={errors.password?.message}
+              {...register('password')}
+            />
+            <PasswordStrength password={password} />
+          </div>
+          <Checkbox
+            id="register-terms"
+            label={
+              <>
+                I agree to the <a href={LEGAL_LINKS.terms}>Terms</a> and{' '}
+                <a href={LEGAL_LINKS.privacy}>Privacy Policy</a>
+              </>
+            }
+            error={errors.acceptTerms?.message}
+            {...register('acceptTerms')}
+          />
+          <Checkbox
+            id="register-marketing"
+            label="Email me about new drops and offers"
+            {...register('marketingOptIn')}
+          />
+        </div>
 
-            {/* Password Field */}
-            <div className="w-full">
-              <Label>Password</Label>
-              <Input
-                type="password"
-                {...register('password')}
-                icon={<Lock className="w-5 h-5 text-gray-400" />}
-                placeholder="Enter your password"
-              />
-              {errors.password && (
-                <Small className="text-red-500 mt-1">
-                  {errors.password.message}
-                </Small>
-              )}
-              <Small className="text-xs text-gray-500 mt-1">
-                Must contain uppercase, lowercase, and number
-              </Small>
-            </div>
+        <Button
+          type="submit"
+          size="control"
+          className="w-full"
+          loading={isSubmitting}
+          loadingText="Creating account…"
+        >
+          Create account
+          <ArrowRight aria-hidden="true" strokeWidth={1.75} />
+        </Button>
+      </form>
 
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 rounded-lg shadow-md transition-all duration-300"
-            >
-              {isLoading ? 'Registering...' : 'Register'}
-            </Button>
-          </form>
-
-          {/* Login Link */}
-          <P className="text-center mt-6 text-gray-600">
-            Already have an account?{' '}
-            <Link to="/login" className="text-blue-600 hover:text-blue-800 font-semibold">
-              Login
-            </Link>
-          </P>
-        </CardContent>
-      </Card>
-    </div>
+      <p className="m-0 text-center text-sm text-ink-600">
+        Already have an account? <TextLink to="/login">Log in</TextLink>
+      </p>
+    </AuthLayout>
   )
 }

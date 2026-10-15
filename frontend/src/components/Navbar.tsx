@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { User, Heart, ShoppingBag, Search, Menu, X, LogOut, ChevronDown, ChevronUp } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuthStore } from '../store/authStore'
+import { signOut } from '../services/auth'
 
 const Navbar = () => {
   const [scrolled, setScrolled] = useState(false)
@@ -10,7 +11,7 @@ const Navbar = () => {
   const [hoveredCategory, setHoveredCategory] = useState<string | null>(null)
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
   const navigate = useNavigate()
-  const { logout, isAuthenticated } = useAuthStore()
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
 
   const subcategories = {
     topwear: ['T-Shirts', 'Shirts', 'Jackets', 'Hoodies', 'Sweaters', 'Polos', 'Blazers'],
@@ -60,9 +61,9 @@ const Navbar = () => {
     }
   }, [mobileMenuOpen])
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
     setMobileMenuOpen(false)
+    await signOut()
     navigate('/login')
   }
 
@@ -84,7 +85,9 @@ const Navbar = () => {
             >
               <Link
                 to="/products?category=topwear"
-                className="text-gray-700 hover:text-black transition-colors font-thin hover:underline underline-offset-4"
+                className={`text-gray-700 transition-colors font-thin hover:underline underline-offset-4 hover:text-black ${
+                  hoveredCategory === 'topwear' ? 'text-black underline' : ''
+                }`}
               >
                 Topwear
               </Link>
@@ -102,7 +105,7 @@ const Navbar = () => {
                         <Link
                           key={subcategory}
                           to={`/products?category=topwear&subcategory=${subcategory.toLowerCase()}`}
-                          className="block px-4 py-2 text-gray-700 hover:text-black hover:bg-gray-100 transition-colors font-thin"
+                          className="block px-4 py-2 text-gray-700 hover:text-black hover:bg-gray-100 transition-colors font-thin text-sm"
                           onClick={() => setHoveredCategory(null)}
                         >
                           {subcategory}
@@ -120,7 +123,9 @@ const Navbar = () => {
             >
               <Link
                 to="/products?category=bottomwear"
-                className="text-gray-700 hover:text-black transition-colors font-thin hover:underline underline-offset-4"
+                className={`text-gray-700 transition-colors font-thin hover:underline underline-offset-4 hover:text-black ${
+                  hoveredCategory === 'bottomwear' ? 'text-black underline' : ''
+                }`}
               >
                 Bottomwear
               </Link>
@@ -138,7 +143,7 @@ const Navbar = () => {
                         <Link
                           key={subcategory}
                           to={`/products?category=bottomwear&subcategory=${subcategory.toLowerCase()}`}
-                          className="block px-4 py-2 text-gray-700 hover:text-black hover:bg-gray-100 transition-colors font-thin"
+                          className="block px-4 py-2 text-gray-700 hover:text-black hover:bg-gray-100 transition-colors font-thin text-sm"
                           onClick={() => setHoveredCategory(null)}
                         >
                           {subcategory}
@@ -156,7 +161,9 @@ const Navbar = () => {
             >
               <Link
                 to="/products?category=footwear"
-                className="text-gray-700 hover:text-black transition-colors font-thin hover:underline underline-offset-4"
+                className={`text-gray-700 transition-colors font-thin hover:underline underline-offset-4 hover:text-black ${
+                  hoveredCategory === 'footwear' ? 'text-black underline' : ''
+                }`}
               >
                 Footwear
               </Link>
@@ -174,7 +181,7 @@ const Navbar = () => {
                         <Link
                           key={subcategory}
                           to={`/products?category=footwear&subcategory=${subcategory.toLowerCase()}`}
-                          className="block px-4 py-2 text-gray-700 hover:text-black hover:bg-gray-100 transition-colors font-thin"
+                          className="block px-4 py-2 text-gray-700 hover:text-black hover:bg-gray-100 transition-colors font-thin text-sm"
                           onClick={() => setHoveredCategory(null)}
                         >
                           {subcategory}

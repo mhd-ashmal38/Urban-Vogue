@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { User, LogOut, AlertCircle, Loader2, Package } from 'lucide-react'
-import { authApi } from '../services/auth'
+import { authApi, signOut } from '../services/auth'
 import { useAuthStore } from '../store/authStore'
 
 export default function Profile() {
   const navigate = useNavigate()
-  const { user, token, logout } = useAuthStore()
+  const { user, token } = useAuthStore()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -36,14 +36,8 @@ export default function Profile() {
   }, [token, navigate])
 
   const handleLogout = async () => {
-    try {
-      await authApi.logout()
-    } catch {
-      // Even if the API call fails, clear local state
-    } finally {
-      logout()
-      navigate('/')
-    }
+    await signOut()
+    navigate('/')
   }
 
   if (loading) {

@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { LayoutDashboard, Users, ShoppingBag, FolderOpen, Package, LogOut } from 'lucide-react'
-import { useAuthStore } from '../store/authStore'
+import { signOut } from '../services/auth'
 import { Button } from './ui/button'
 
 const navItems = [
@@ -13,10 +13,8 @@ const navItems = [
 
 export default function AdminSidebar() {
   const location = useLocation()
-  const { logout } = useAuthStore()
-
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await signOut()
     window.location.href = '/login'
   }
 
