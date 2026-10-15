@@ -6,8 +6,6 @@ export interface User {
   email: string;
   role: 'USER' | 'ADMIN';
   isActive: boolean;
-  resetToken: string | null;
-  resetTokenExpiry: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

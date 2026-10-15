@@ -19,8 +19,10 @@ model User {
   password           String
   role               Role      @default(USER)
   isActive           Boolean   @default(true)
+  marketingOptIn     Boolean   @default(false)
   resetToken         String?
   resetTokenExpiry   DateTime?
+  resetAttempts      Int       @default(0)
   refreshToken       String?
   refreshTokenExpiry DateTime?
   cart               Cart?

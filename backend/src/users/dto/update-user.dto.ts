@@ -1,6 +1,6 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { CreateUserDto } from './create-user.dto';
-import { IsString, IsOptional, IsBoolean, IsEnum } from 'class-validator';
+import { IsOptional, IsBoolean, IsEnum } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
@@ -10,7 +10,7 @@ import { ApiProperty } from '@nestjs/swagger';
  * - Extends CreateUserDto using PartialType
  * - Makes all fields optional (user can update any subset of fields)
  * - Reuses the same validation rules from CreateUserDto
- * - Adds role, isActive, and token fields for admin management
+ * - Adds role and isActive for admin management (tokens are internal to auth)
  *
  * PartialType explanation:
  * - Without PartialType, all fields from CreateUserDto would be required
@@ -32,22 +32,4 @@ export class UpdateUserDto extends PartialType(CreateUserDto) {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
-
-  @ApiProperty({ required: false })
-  @IsString()
-  @IsOptional()
-  resetToken?: string;
-
-  @ApiProperty({ required: false })
-  @IsOptional()
-  resetTokenExpiry?: Date | string | null;
-
-  @ApiProperty({ required: false })
-  @IsString()
-  @IsOptional()
-  refreshToken?: string | null;
-
-  @ApiProperty({ required: false })
-  @IsOptional()
-  refreshTokenExpiry?: Date | null;
 }

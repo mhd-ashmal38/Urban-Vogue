@@ -42,7 +42,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    *
    * This method is called automatically by Passport after verifying the token
    */
-  async validate(payload: any) {
+  async validate(payload: { sub: string; email: string }) {
     const user = await this.authService.validateUser(payload);
     if (!user) {
       throw new UnauthorizedException('Invalid token');

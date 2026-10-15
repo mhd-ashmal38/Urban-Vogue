@@ -1,38 +1,77 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { UsersService } from '../users/users.service';
+import * as bcrypt from 'bcrypt';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
+import {
+  PASSWORD_SALT_ROUNDS,
+  toPublicUser,
+  UsersService,
+} from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { VerifyResetCodeDto } from './dto/verify-reset-code.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { EmailService } from '../email/email.service';
-import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
+
+export const RESET_CODE_TTL_MINUTES = 10;
+const RESET_TOKEN_TTL_MINUTES = 15;
+const MAX_RESET_CODE_ATTEMPTS = 5;
+const REFRESH_TOKEN_TTL_DAYS = 7;
+
+/**
+ * The reset flow stores one hashed secret in `resetToken`, prefixed with the
+ * stage it belongs to, so an emailed code can never be used as a reset token.
+ */
+const CODE_PREFIX = 'code:';
+const TOKEN_PREFIX = 'token:';
+
+const FORGOT_PASSWORD_MESSAGE =
+  "If an account exists for that email, we'll send a 6-digit code.";
+const INVALID_CODE_MESSAGE =
+  'That code is incorrect or has expired. Check the email or request a new code.';
+const INVALID_CREDENTIALS_MESSAGE =
+  'Email or password is incorrect. Check both and try again.';
+
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
+
+const minutesFromNow = (minutes: number) =>
+  new Date(Date.now() + minutes * 60_000);
+
+const safeEqual = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/**
+ * Compared against when an email has no account, so a failed login takes the
+ * same time whether or not the email is registered.
+ */
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
+  'urban-vogue-timing-guard',
+  PASSWORD_SALT_ROUNDS,
+);
 
 /**
  * AuthService - Handles authentication logic
  *
- * This service:
- * - Registers new users with password hashing
- * - Logs in users and generates JWT tokens
- * - Uses bcrypt for secure password hashing
- * - Uses JWT for token generation
+ * - Registers and logs in users (bcrypt password hashes)
+ * - Issues short-lived JWT access tokens and rotating refresh tokens
+ * - Runs the 3-step password reset: email code → verify → new password
  *
- * Password Hashing with bcrypt:
- * - bcrypt automatically adds salt (random data) to each hash
- * - This prevents rainbow table attacks
- * - The same password will have different hashes each time
- * - bcrypt.compare() handles the verification
- *
- * JWT (JSON Web Token):
- * - Contains encoded user information (payload)
- * - Signed with JWT_SECRET (from .env)
- * - Client sends this token in Authorization header
- * - Server verifies token to authenticate requests
+ * Every response that could reveal whether an email is registered
+ * (login, forgot password, verify code) is identical for unknown emails.
  */
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
@@ -40,127 +79,75 @@ export class AuthService {
   ) {}
 
   /**
-   * Register a new user
-   * @param registerDto - User registration data
-   * @returns The created user and JWT token
-   *
-   * Process:
-   * 1. Check if user already exists by email
-   * 2. Hash the password using bcrypt
-   * 3. Create the user in the database
-   * 4. Generate a JWT token
-   * 5. Return user (without password) and token
+   * Register a new user and sign them in.
+   * The password is hashed by UsersService.create.
    */
   async register(registerDto: RegisterDto) {
-    // Check if user already exists
-    const existingUser = await this.usersService
-      .findByEmail(registerDto.email)
-      .catch(() => null);
+    const existingUser = await this.usersService.findByEmailOrNull(
+      registerDto.email,
+    );
 
     if (existingUser) {
-      throw new UnauthorizedException('User with this email already exists');
-    }
-
-    // Hash the password (10 salt rounds is standard)
-    const hashedPassword = await bcrypt.hash(registerDto.password, 10);
-
-    // Create user with hashed password
-    const user = await this.usersService.create({
-      ...registerDto,
-      password: hashedPassword,
-    });
-
-    // Generate both tokens
-    const accessToken = this.generateAccessToken(user.id, user.email);
-    const { refreshToken, refreshTokenExpiry } =
-      await this.generateRefreshToken(user.id);
-
-    return {
-      user,
-      accessToken,
-      refreshToken,
-      refreshTokenExpiry,
-    };
-  }
-
-  /**
-   * Login a user
-   * @param loginDto - User login credentials
-   * @returns The user and JWT token
-   *
-   * Process:
-   * 1. Find user by email
-   * 2. Compare password hash using bcrypt
-   * 3. Generate JWT token if credentials are valid
-   * 4. Return user (without password) and token
-   */
-  async login(loginDto: LoginDto) {
-    // Find user by email
-    const user = await this.usersService.findByEmail(loginDto.email);
-
-    // Check if user is active
-    if (!user.isActive) {
-      throw new UnauthorizedException(
-        'Account is inactive. Please contact an administrator.',
+      throw new ConflictException(
+        'An account with this email already exists. Log in instead.',
       );
     }
 
-    // Compare password hash
+    const user = await this.usersService.create(registerDto);
+    return this.issueSession(user);
+  }
+
+  /**
+   * Log in with email and password.
+   * The password is checked before account status so an inactive account
+   * is only revealed to someone who knows its password.
+   */
+  async login(loginDto: LoginDto) {
+    const user = await this.usersService.findByEmailOrNull(loginDto.email);
+
     const isPasswordValid = await bcrypt.compare(
       loginDto.password,
-      user.password,
+      user?.password ?? DUMMY_PASSWORD_HASH,
     );
 
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
+    if (!user || !isPasswordValid) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    // Remove password from user object
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, ...userWithoutPassword } = user;
+    if (!user.isActive) {
+      throw new UnauthorizedException(
+        'This account is inactive. Contact support to restore access.',
+      );
+    }
 
-    // Generate both tokens
+    return this.issueSession(toPublicUser(user));
+  }
+
+  private async issueSession<T extends { id: string; email: string }>(user: T) {
     const accessToken = this.generateAccessToken(user.id, user.email);
     const { refreshToken, refreshTokenExpiry } =
       await this.generateRefreshToken(user.id);
 
-    return {
-      user: userWithoutPassword,
-      accessToken,
-      refreshToken,
-      refreshTokenExpiry,
-    };
+    return { user, accessToken, refreshToken, refreshTokenExpiry };
   }
 
   /**
-   * Generate a JWT token for a user
-   * @param userId - User's ID
-   * @param email - User's email
-   * @returns JWT token string
-   *
-   * JWT Payload contains:
-   * - sub: User ID (subject)
-   * - email: User's email
-   * - iat: Issued at (automatically added)
-   * - exp: Expiration time (automatically added based on JWT_EXPIRES_IN)
+   * JWT payload: sub (user ID) and email; iat/exp are added by JwtService.
    */
   private generateAccessToken(userId: string, email: string): string {
-    const payload = { sub: userId, email };
-    return this.jwtService.sign(payload);
+    return this.jwtService.sign({ sub: userId, email });
   }
 
   private async generateRefreshToken(
     userId: string,
   ): Promise<{ refreshToken: string; refreshTokenExpiry: Date }> {
-    // Generate a random 64-byte hex string as refresh token
     const refreshToken = randomBytes(64).toString('hex');
-
-    // Set expiry to 7 days from now
     const refreshTokenExpiry = new Date();
-    refreshTokenExpiry.setDate(refreshTokenExpiry.getDate() + 7);
+    refreshTokenExpiry.setDate(
+      refreshTokenExpiry.getDate() + REFRESH_TOKEN_TTL_DAYS,
+    );
 
-    // Save the refresh token in the database
-    await this.usersService.update(userId, {
+    await this.usersService.updateCredentials(userId, {
       refreshToken,
       refreshTokenExpiry,
     });
@@ -168,20 +155,21 @@ export class AuthService {
     return { refreshToken, refreshTokenExpiry };
   }
 
+  /**
+   * Rotate tokens: every use of a refresh token replaces it, so a stolen
+   * refresh token works at most once.
+   */
   async refreshTokens(refreshTokenDto: RefreshTokenDto) {
-    // Find user by refresh token
     const user = await this.usersService.findByRefreshToken(
       refreshTokenDto.refreshToken,
     );
 
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
-    // Check if token is expired
     if (user.refreshTokenExpiry && user.refreshTokenExpiry < new Date()) {
-      // Clear the expired token
-      await this.usersService.update(user.id, {
+      await this.usersService.updateCredentials(user.id, {
         refreshToken: null,
         refreshTokenExpiry: null,
       });
@@ -190,7 +178,6 @@ export class AuthService {
       );
     }
 
-    // Rotate: generate new access token + new refresh token (token rotation)
     const accessToken = this.generateAccessToken(user.id, user.email);
     const { refreshToken, refreshTokenExpiry } =
       await this.generateRefreshToken(user.id);
@@ -199,8 +186,7 @@ export class AuthService {
   }
 
   async logout(userId: string) {
-    // Invalidate the refresh token by clearing it from the database
-    await this.usersService.update(userId, {
+    await this.usersService.updateCredentials(userId, {
       refreshToken: null,
       refreshTokenExpiry: null,
     });
@@ -209,108 +195,120 @@ export class AuthService {
   }
 
   /**
-   * Validate a user by JWT payload
-   * This is used by the JWT strategy for protected routes
-   * @param payload - Decoded JWT payload
-   * @returns The user without password
-   */
-  async validateUser(payload: any) {
-    try {
-      const user = await this.usersService.findOne(payload.sub as string);
-      return user;
-    } catch (error) {
-      console.error('Error validating user:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Request password reset
-   * @param forgotPasswordDto - Email of user requesting reset
-   * @returns Success message
+   * Step 1 of password reset: email a 6-digit code.
    *
-   * Process:
-   * 1. Find user by email
-   * 2. Generate random reset token
-   * 3. Set expiry to 1 hour from now
-   * 4. Save token to user record
-   * 5. Send email with reset link
-   *
-   * Note: The reset token is sent via email, not returned in response
-   * for security. User must check their email to get the reset link.
+   * Requesting again replaces the previous code. The email is sent in the
+   * background so the response time doesn't reveal whether the account exists.
    */
   async forgotPassword(forgotPasswordDto: ForgotPasswordDto) {
-    const user = await this.usersService.findByEmail(forgotPasswordDto.email);
+    const user = await this.usersService.findByEmailOrNull(
+      forgotPasswordDto.email,
+    );
 
-    if (!user) {
-      // Don't reveal if email exists (security best practice)
-      return {
-        message:
-          'If an account with this email exists, a reset link has been sent.',
-      };
+    if (user?.isActive) {
+      const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+
+      await this.usersService.updateCredentials(user.id, {
+        resetToken: CODE_PREFIX + sha256(code),
+        resetTokenExpiry: minutesFromNow(RESET_CODE_TTL_MINUTES),
+        resetAttempts: 0,
+      });
+
+      this.emailService
+        .sendPasswordResetCode(user.email, code, RESET_CODE_TTL_MINUTES)
+        .catch((error: unknown) =>
+          this.logger.error('Failed to send password reset code', error),
+        );
     }
 
-    // Generate random reset token
-    const resetToken = randomBytes(32).toString('hex');
-
-    // Set expiry to 1 hour from now
-    const resetTokenExpiry = new Date();
-    resetTokenExpiry.setHours(resetTokenExpiry.getHours() + 1);
-
-    // Save token to user record
-    await this.usersService.update(user.id, {
-      resetToken,
-      resetTokenExpiry,
-    });
-
-    // Send email with reset link
-    await this.emailService.sendPasswordResetEmail(user.email, resetToken);
-
-    return {
-      message:
-        'If an account with this email exists, a reset link has been sent.',
-    };
+    return { message: FORGOT_PASSWORD_MESSAGE };
   }
 
   /**
-   * Reset password with token
-   * @param resetPasswordDto - Token and new password
-   * @returns Success message
-   *
-   * Process:
-   * 1. Find user by reset token
-   * 2. Check if token is expired
-   * 3. Hash new password
-   * 4. Update user password
-   * 5. Clear reset token
+   * Step 2 of password reset: exchange the code for a single-use reset token.
+   * After MAX_RESET_CODE_ATTEMPTS wrong guesses the code is discarded.
    */
-  async resetPassword(resetPasswordDto: ResetPasswordDto) {
-    // Find user by reset token
-    const user = await this.usersService.findByResetToken(
-      resetPasswordDto.token,
-    );
+  async verifyResetCode({ email, code }: VerifyResetCodeDto) {
+    const user = await this.usersService.findByEmailOrNull(email);
+    const storedHash = user?.resetToken?.startsWith(CODE_PREFIX)
+      ? user.resetToken.slice(CODE_PREFIX.length)
+      : null;
 
-    if (!user) {
-      throw new UnauthorizedException('Invalid or expired reset token');
+    if (
+      !user ||
+      !storedHash ||
+      !user.resetTokenExpiry ||
+      user.resetTokenExpiry < new Date()
+    ) {
+      throw new BadRequestException(INVALID_CODE_MESSAGE);
     }
 
-    // Check if token is expired
-    if (user.resetTokenExpiry && user.resetTokenExpiry < new Date()) {
-      throw new UnauthorizedException('Reset token has expired');
+    if (!safeEqual(sha256(code), storedHash)) {
+      const attempts = user.resetAttempts + 1;
+      const tooManyAttempts = attempts >= MAX_RESET_CODE_ATTEMPTS;
+
+      await this.usersService.updateCredentials(
+        user.id,
+        tooManyAttempts
+          ? { resetToken: null, resetTokenExpiry: null, resetAttempts: 0 }
+          : { resetAttempts: attempts },
+      );
+
+      throw new BadRequestException(
+        tooManyAttempts
+          ? 'Too many incorrect attempts. Request a new code to try again.'
+          : INVALID_CODE_MESSAGE,
+      );
     }
 
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(resetPasswordDto.password, 10);
+    const resetToken = randomBytes(32).toString('hex');
 
-    // Update password and clear reset token
-    await this.usersService.update(user.id, {
-      password: hashedPassword,
-      resetToken: undefined,
-      resetTokenExpiry: undefined,
+    await this.usersService.updateCredentials(user.id, {
+      resetToken: TOKEN_PREFIX + sha256(resetToken),
+      resetTokenExpiry: minutesFromNow(RESET_TOKEN_TTL_MINUTES),
+      resetAttempts: 0,
     });
 
-    return {
-      message: 'Password reset successfully',
-    };
+    return { resetToken };
+  }
+
+  /**
+   * Step 3 of password reset: set the new password.
+   * Clears the reset token and signs out every existing session.
+   */
+  async resetPassword({ token, password }: ResetPasswordDto) {
+    const user = await this.usersService.findByResetToken(
+      TOKEN_PREFIX + sha256(token),
+    );
+
+    if (!user || !user.resetTokenExpiry || user.resetTokenExpiry < new Date()) {
+      throw new BadRequestException(
+        'This reset session has expired. Request a new code to try again.',
+      );
+    }
+
+    await this.usersService.updateCredentials(user.id, {
+      password: await bcrypt.hash(password, PASSWORD_SALT_ROUNDS),
+      resetToken: null,
+      resetTokenExpiry: null,
+      resetAttempts: 0,
+      refreshToken: null,
+      refreshTokenExpiry: null,
+    });
+
+    return { message: 'Password updated. Log in with your new password.' };
+  }
+
+  /**
+   * Used by the JWT strategy for protected routes.
+   * Deactivated users lose access immediately, not when their token expires.
+   */
+  async validateUser(payload: { sub: string }) {
+    try {
+      const user = await this.usersService.findOne(payload.sub);
+      return user.isActive ? user : null;
+    } catch {
+      return null;
+    }
   }
 }

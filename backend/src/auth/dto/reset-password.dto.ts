@@ -1,27 +1,18 @@
-import { IsString, MinLength, Matches } from 'class-validator';
+import { Matches } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { IsNewPassword } from './password.rules';
 
 /**
- * ResetPasswordDto - DTO for resetting password with token
- *
- * This DTO validates the password reset:
- * - token: The reset token sent to user's email
- * - password: New password (min 6 chars)
- *
- * Flow:
- * 1. User receives reset token via email
- * 2. User submits token + new password
- * 3. System validates token (not expired, matches user)
- * 4. System updates password and clears reset token
+ * ResetPasswordDto - Set a new password with the token returned by
+ * POST /auth/verify-reset-code. The token is single-use and short-lived.
  */
 export class ResetPasswordDto {
-  @IsString()
+  @ApiProperty({ example: '9f86d081884c7d65...' })
+  @Matches(/^[a-f0-9]{64}$/, {
+    message: 'This reset session is invalid. Request a new code.',
+  })
   token: string;
 
-  @IsString()
-  @MinLength(6)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
-    message:
-      'Password must contain at least one uppercase letter, one lowercase letter, and one number',
-  })
+  @IsNewPassword()
   password: string;
 }
