@@ -128,7 +128,6 @@
     background: var(--surface-0);
     color: var(--ink-900);
     font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
   }
 
   :where(a, button, input, select, textarea, [tabindex]):focus-visible {

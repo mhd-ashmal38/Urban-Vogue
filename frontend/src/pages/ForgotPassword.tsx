@@ -51,6 +51,7 @@ export default function ForgotPassword() {
 
   return (
     <AuthLayout
+      artwork="block"
       statement="It happens to the best dressed."
       lead="We'll have you back to browsing in a minute."
       mobileHeader={{ variant: 'back', to: '/login' }}

@@ -19,12 +19,25 @@ interface AuthLayoutProps {
    * `back` is a slim bar with a back button to the previous step.
    */
   mobileHeader: { variant: 'banner' } | { variant: 'back'; to: string }
+  /** Panel artwork: `arches` (Log in, Reset password) or `block` (Register, Forgot password, Verify code). */
+  artwork?: 'arches' | 'block'
   children: ReactNode
 }
 
 function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cn('font-display font-semibold uppercase', className)}>Urban Vogue</span>
+  )
+}
+
+/** Block, arch and dome standing in for the campaign photo (desktop only). */
+function PanelBlock() {
+  return (
+    <div aria-hidden="true">
+      <div className="absolute right-16 bottom-0 h-75 w-45 rounded-t-[20px] bg-accent-100" />
+      <div className="absolute right-57 bottom-0 h-47.5 w-30 rounded-t-[60px] bg-ink-900" />
+      <div className="absolute right-27 bottom-75 h-11.5 w-23 rounded-t-[46px] bg-auth-panel-shade" />
+    </div>
   )
 }
 
@@ -66,6 +79,7 @@ export default function AuthLayout({
   benefits,
   topAction,
   mobileHeader,
+  artwork = 'arches',
   children,
 }: AuthLayoutProps) {
   const isBanner = mobileHeader.variant === 'banner'
@@ -110,7 +124,7 @@ export default function AuthLayout({
         <Link to="/" className="relative text-on-brand no-underline">
           <Wordmark className="text-wordmark" />
         </Link>
-        <PanelShapes />
+        {artwork === 'block' ? <PanelBlock /> : <PanelShapes />}
         <div className="relative flex max-w-110 flex-col gap-4">
           <span className="text-overline font-bold uppercase text-auth-panel-muted">
             New season · Autumn / Winter
@@ -156,9 +170,9 @@ export default function AuthLayout({
         </div>
 
         <p className="m-0 hidden text-center text-xs text-ink-600 md:block">
-          © Urban Vogue · <a href={LEGAL_LINKS.privacy} className="text-ink-600">Privacy</a> ·{' '}
-          <a href={LEGAL_LINKS.terms} className="text-ink-600">Terms</a> ·{' '}
-          <a href={LEGAL_LINKS.help} className="text-ink-600">Help</a>
+          © Urban Vogue · <a href={LEGAL_LINKS.privacy} className="text-ink-600 underline">Privacy</a> ·{' '}
+          <a href={LEGAL_LINKS.terms} className="text-ink-600 underline">Terms</a> ·{' '}
+          <a href={LEGAL_LINKS.help} className="text-ink-600 underline">Help</a>
         </p>
       </main>
     </div>

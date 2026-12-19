@@ -81,6 +81,7 @@ export default function Register() {
 
   return (
     <AuthLayout
+      artwork="block"
       statement="Your wardrobe, curated."
       lead="Members shop first and check out in seconds."
       benefits={[
