@@ -10,9 +10,11 @@ import {
   type ResetPasswordState,
   type VerifyCodeState,
 } from '../lib/passwordReset'
-import AuthLayout from '../components/auth/AuthLayout'
-import AuthHeading from '../components/auth/AuthHeading'
-import TextLink from '../components/auth/TextLink'
+import SplitLayout from '../components/layout/SplitLayout'
+import LegalFooter from '../components/layout/LegalFooter'
+import { IconBadge } from '../components/ui/icon-badge'
+import { PageHeading } from '../components/ui/page-heading'
+import { TextLink } from '../components/ui/text-link'
 import { Button } from '../components/ui/button'
 import { OTPInput } from '../components/ui/otp-input'
 
@@ -81,17 +83,17 @@ export default function VerifyCode() {
   }
 
   return (
-    <AuthLayout
+    <SplitLayout
+      eyebrow="New season · Autumn / Winter"
+      footer={<LegalFooter />}
       artwork="block"
       statement="It happens to the best dressed."
       lead="We'll have you back to browsing in a minute."
       mobileHeader={{ variant: 'back', to: '/forgot-password' }}
     >
-      <span className="grid size-14 place-items-center rounded-2xl bg-accent-100 text-accent-600">
-        <Inbox aria-hidden="true" strokeWidth={1.75} className="size-7" />
-      </span>
+      <IconBadge icon={Inbox} />
 
-      <AuthHeading
+      <PageHeading
         eyebrow="Step 2 of 3"
         title="Check your inbox"
         lead={`If an account exists for ${email}, you'll get a 6-digit code. It expires in ${RESET_CODE_TTL_MINUTES} minutes.`}
@@ -108,15 +110,8 @@ export default function VerifyCode() {
           autoFocus
         />
 
-        <Button
-          type="submit"
-          size="control"
-          className="w-full"
-          loading={isVerifying}
-          loadingText="Checking code…"
-        >
+        <Button type="submit" size="control" className="w-full" iconRight={ArrowRight} loading={isVerifying} loadingText="Checking code…">
           Verify code
-          <ArrowRight aria-hidden="true" strokeWidth={1.75} />
         </Button>
       </form>
 
@@ -140,6 +135,6 @@ export default function VerifyCode() {
           Change email
         </TextLink>
       </div>
-    </AuthLayout>
+    </SplitLayout>
   )
 }

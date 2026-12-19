@@ -3,23 +3,25 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-import { LEGAL_LINKS } from './legalLinks'
-
-interface AuthLayoutProps {
+interface SplitLayoutProps {
+  /** Small uppercase line above the statement, e.g. "New season · Autumn / Winter". */
+  eyebrow?: string
   /** Editorial statement on the oxblood panel, e.g. "Wear the city." */
   statement: string
   /** Supporting line under the statement. */
   lead: string
-  /** Optional benefit list on the panel (Register). */
+  /** Optional check-marked list on the panel. */
   benefits?: string[]
   /** Desktop top-right prompt, e.g. "No account? Sign up". */
   topAction?: ReactNode
   /**
-   * Mobile header: `banner` repeats the editorial statement above the form (Log in);
-   * `back` is a slim bar with a back button to the previous step.
+   * Mobile header: `banner` repeats the statement above the content;
+   * `back` is a slim bar with a back button.
    */
   mobileHeader: { variant: 'banner' } | { variant: 'back'; to: string }
-  /** Panel artwork: `arches` (Log in, Reset password) or `block` (Register, Forgot password, Verify code). */
+  /** Desktop-only line under the content, e.g. <LegalFooter />. */
+  footer?: ReactNode
+  /** Panel artwork: `arches` (default) or `block`. */
   artwork?: 'arches' | 'block'
   children: ReactNode
 }
@@ -68,20 +70,21 @@ function PanelShapes({ compact = false }: { compact?: boolean }) {
 }
 
 /**
- * Shared shell for every auth screen (design/screens/*).
- * Desktop: oxblood editorial panel beside a 400px form column.
- * Mobile: the form alone, under a banner (Log in) or a back bar (other steps).
+ * Two-column page: oxblood editorial panel beside a 400px content column.
+ * Mobile: the content alone, under a banner or a back bar.
  * Children render once, so field ids stay unique at every breakpoint.
  */
-export default function AuthLayout({
+export default function SplitLayout({
+  eyebrow,
   statement,
   lead,
   benefits,
   topAction,
   mobileHeader,
   artwork = 'arches',
+  footer,
   children,
-}: AuthLayoutProps) {
+}: SplitLayoutProps) {
   const isBanner = mobileHeader.variant === 'banner'
 
   return (
@@ -126,9 +129,9 @@ export default function AuthLayout({
         </Link>
         {artwork === 'block' ? <PanelBlock /> : <PanelShapes />}
         <div className="relative flex max-w-110 flex-col gap-4">
-          <span className="text-overline font-bold uppercase text-auth-panel-muted">
-            New season · Autumn / Winter
-          </span>
+          {eyebrow && (
+            <span className="text-overline font-bold uppercase text-auth-panel-muted">{eyebrow}</span>
+          )}
           <p className="m-0 font-display text-statement font-semibold">{statement}</p>
           <p className="m-0 text-base max-w-85 text-auth-panel-muted">{lead}</p>
           {benefits && (
@@ -169,11 +172,7 @@ export default function AuthLayout({
           </div>
         </div>
 
-        <p className="m-0 hidden text-center text-xs text-ink-600 md:block">
-          © Urban Vogue · <a href={LEGAL_LINKS.privacy} className="text-ink-600 underline">Privacy</a> ·{' '}
-          <a href={LEGAL_LINKS.terms} className="text-ink-600 underline">Terms</a> ·{' '}
-          <a href={LEGAL_LINKS.help} className="text-ink-600 underline">Help</a>
-        </p>
+        {footer && <div className="hidden md:block">{footer}</div>}
       </main>
     </div>
   )

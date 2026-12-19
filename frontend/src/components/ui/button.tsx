@@ -1,6 +1,7 @@
 import * as React from "react"
 import { type VariantProps } from "class-variance-authority"
 import { Slot } from "radix-ui"
+import type { LucideIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "./button-variants"
@@ -11,6 +12,10 @@ type ButtonProps = React.ComponentProps<"button"> &
     /** Swap the label for a spinner and `loadingText` (a present-tense verb, e.g. "Signing in…"). */
     loading?: boolean
     loadingText?: string
+    /** Icon before the label. */
+    iconLeft?: LucideIcon
+    /** Icon after the label, e.g. ArrowRight on a forward action. */
+    iconRight?: LucideIcon
   }
 
 function Button({
@@ -20,6 +25,8 @@ function Button({
   asChild = false,
   loading = false,
   loadingText,
+  iconLeft: IconLeft,
+  iconRight: IconRight,
   children,
   ...props
 }: ButtonProps) {
@@ -43,7 +50,11 @@ function Button({
           {loadingText ?? children}
         </>
       ) : (
-        children
+        <>
+          {IconLeft && <IconLeft aria-hidden="true" strokeWidth={1.75} />}
+          {children}
+          {IconRight && <IconRight aria-hidden="true" strokeWidth={1.75} />}
+        </>
       )}
     </Comp>
   )

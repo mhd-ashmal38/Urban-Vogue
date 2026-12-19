@@ -2,16 +2,18 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link, useLocation, useNavigate, type Location } from 'react-router-dom'
+import { useLocation, useNavigate, type Location } from 'react-router-dom'
 import { ArrowRight, Lock, Mail } from 'lucide-react'
 import { toast } from 'sonner'
 import { authApi } from '../services/auth'
 import { getApiErrorMessage } from '../services/api'
 import { useAuthStore } from '../store/authStore'
 import { useCartStore } from '../store/cartStore'
-import AuthLayout from '../components/auth/AuthLayout'
-import AuthHeading from '../components/auth/AuthHeading'
-import TextLink from '../components/auth/TextLink'
+import SplitLayout from '../components/layout/SplitLayout'
+import LegalFooter from '../components/layout/LegalFooter'
+import { Divider } from '../components/ui/divider'
+import { PageHeading } from '../components/ui/page-heading'
+import { TextLink } from '../components/ui/text-link'
 import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
@@ -74,7 +76,9 @@ export default function Login() {
     toast.info(`${provider} sign-in is coming soon. Log in with your email for now.`)
 
   return (
-    <AuthLayout
+    <SplitLayout
+      eyebrow="New season · Autumn / Winter"
+      footer={<LegalFooter />}
       statement="Wear the city."
       lead="Sign in for early access to new drops and your saved sizes."
       mobileHeader={{ variant: 'banner' }}
@@ -84,7 +88,7 @@ export default function Login() {
         </>
       }
     >
-      <AuthHeading
+      <PageHeading
         eyebrow="Members"
         title="Welcome back"
         lead="Log in to track orders, save favourites and check out faster."
@@ -123,12 +127,9 @@ export default function Login() {
             autoComplete="current-password"
             error={errors.password?.message}
             labelAction={
-              <Link
-                to="/forgot-password"
-                className="text-label-action font-semibold text-accent-600 no-underline hover:underline"
-              >
+              <TextLink to="/forgot-password" className="text-label-action">
                 Forgot?
-              </Link>
+              </TextLink>
             }
             {...register('password')}
           />
@@ -136,21 +137,10 @@ export default function Login() {
         </div>
 
         <div className="flex flex-col gap-5">
-          <Button
-            type="submit"
-            size="control"
-            className="w-full"
-            loading={isSubmitting}
-            loadingText="Logging in…"
-          >
+          <Button type="submit" size="control" className="w-full" iconRight={ArrowRight} loading={isSubmitting} loadingText="Logging in…">
             Log in
-            <ArrowRight aria-hidden="true" strokeWidth={1.75} />
           </Button>
-          <div className="flex items-center gap-3 text-xs font-medium text-ink-600">
-            <span className="h-px flex-1 bg-border-200" />
-            or continue with
-            <span className="h-px flex-1 bg-border-200" />
-          </div>
+          <Divider>or continue with</Divider>
           <div className="flex gap-3">
             {['Google', 'Apple'].map((provider) => (
               <Button
@@ -171,6 +161,6 @@ export default function Login() {
       <p className="m-0 text-center text-sm text-ink-600">
         New to Urban Vogue? <TextLink to="/register">Create account</TextLink>
       </p>
-    </AuthLayout>
+    </SplitLayout>
   )
 }

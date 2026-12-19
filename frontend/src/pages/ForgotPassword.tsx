@@ -7,11 +7,12 @@ import { ArrowRight, Mail } from 'lucide-react'
 import { authApi } from '../services/auth'
 import { getApiErrorMessage } from '../services/api'
 import type { VerifyCodeState } from '../lib/passwordReset'
-import AuthLayout from '../components/auth/AuthLayout'
-import AuthHeading from '../components/auth/AuthHeading'
-import TextLink from '../components/auth/TextLink'
-import { Alert } from '../components/ui/alert'
+import SplitLayout from '../components/layout/SplitLayout'
+import LegalFooter from '../components/layout/LegalFooter'
+import { PageHeading } from '../components/ui/page-heading'
 import { Button } from '../components/ui/button'
+import { TextLink } from '../components/ui/text-link'
+import { Alert } from '../components/ui/alert'
 import { TextField } from '../components/ui/text-field'
 
 const forgotPasswordSchema = z.object({
@@ -50,13 +51,15 @@ export default function ForgotPassword() {
   }
 
   return (
-    <AuthLayout
+    <SplitLayout
+      eyebrow="New season · Autumn / Winter"
+      footer={<LegalFooter />}
       artwork="block"
       statement="It happens to the best dressed."
       lead="We'll have you back to browsing in a minute."
       mobileHeader={{ variant: 'back', to: '/login' }}
     >
-      <AuthHeading
+      <PageHeading
         eyebrow="Account help"
         title="Forgot your password?"
         lead="Enter the email you shop with and we'll send a 6-digit code to reset it."
@@ -80,21 +83,14 @@ export default function ForgotPassword() {
           {...register('email')}
         />
 
-        <Button
-          type="submit"
-          size="control"
-          className="w-full"
-          loading={isSubmitting}
-          loadingText="Sending code…"
-        >
+        <Button type="submit" size="control" className="w-full" iconRight={ArrowRight} loading={isSubmitting} loadingText="Sending code…">
           Send reset code
-          <ArrowRight aria-hidden="true" strokeWidth={1.75} />
         </Button>
       </form>
 
       <p className="m-0 text-center text-sm text-ink-600">
         Remembered it? <TextLink to="/login">Back to log in</TextLink>
       </p>
-    </AuthLayout>
+    </SplitLayout>
   )
 }

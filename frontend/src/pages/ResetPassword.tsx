@@ -8,11 +8,12 @@ import { authApi } from '../services/auth'
 import { getApiErrorMessage } from '../services/api'
 import { newPasswordSchema } from '../lib/password'
 import type { ResetPasswordState } from '../lib/passwordReset'
-import AuthLayout from '../components/auth/AuthLayout'
-import AuthHeading from '../components/auth/AuthHeading'
-import TextLink from '../components/auth/TextLink'
-import { Alert } from '../components/ui/alert'
+import SplitLayout from '../components/layout/SplitLayout'
+import LegalFooter from '../components/layout/LegalFooter'
+import { PageHeading } from '../components/ui/page-heading'
 import { Button } from '../components/ui/button'
+import { TextLink } from '../components/ui/text-link'
+import { Alert } from '../components/ui/alert'
 import { PasswordStrength } from '../components/ui/password-strength'
 import { TextField } from '../components/ui/text-field'
 
@@ -68,12 +69,14 @@ export default function ResetPassword() {
   }
 
   return (
-    <AuthLayout
+    <SplitLayout
+      eyebrow="New season · Autumn / Winter"
+      footer={<LegalFooter />}
       statement="A fresh start, in style."
       lead="One last step and you're back in."
       mobileHeader={{ variant: 'back', to: '/forgot-password' }}
     >
-      <AuthHeading
+      <PageHeading
         eyebrow="Step 3 of 3"
         title="Set a new password"
         lead="Choose something you haven't used here before."
@@ -118,21 +121,14 @@ export default function ResetPassword() {
           />
         </div>
 
-        <Button
-          type="submit"
-          size="control"
-          className="w-full"
-          loading={isSubmitting}
-          loadingText="Updating password…"
-        >
+        <Button type="submit" size="control" className="w-full" iconRight={ArrowRight} loading={isSubmitting} loadingText="Updating password…">
           Update password
-          <ArrowRight aria-hidden="true" strokeWidth={1.75} />
         </Button>
       </form>
 
       <p className="m-0 text-center text-sm text-ink-600">
         <TextLink to="/login">Back to log in</TextLink>
       </p>
-    </AuthLayout>
+    </SplitLayout>
   )
 }

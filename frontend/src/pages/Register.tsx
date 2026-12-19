@@ -10,12 +10,13 @@ import { getApiErrorMessage } from '../services/api'
 import { useAuthStore } from '../store/authStore'
 import { useCartStore } from '../store/cartStore'
 import { newPasswordSchema } from '../lib/password'
-import AuthLayout from '../components/auth/AuthLayout'
-import { LEGAL_LINKS } from '../components/auth/legalLinks'
-import AuthHeading from '../components/auth/AuthHeading'
-import TextLink from '../components/auth/TextLink'
-import { Alert } from '../components/ui/alert'
+import SplitLayout from '../components/layout/SplitLayout'
+import LegalFooter from '../components/layout/LegalFooter'
+import { LEGAL_LINKS } from '../lib/legalLinks'
+import { PageHeading } from '../components/ui/page-heading'
 import { Button } from '../components/ui/button'
+import { TextLink } from '../components/ui/text-link'
+import { Alert } from '../components/ui/alert'
 import { Checkbox } from '../components/ui/checkbox'
 import { PasswordStrength } from '../components/ui/password-strength'
 import { TextField } from '../components/ui/text-field'
@@ -80,7 +81,9 @@ export default function Register() {
   }
 
   return (
-    <AuthLayout
+    <SplitLayout
+      eyebrow="New season · Autumn / Winter"
+      footer={<LegalFooter />}
       artwork="block"
       statement="Your wardrobe, curated."
       lead="Members shop first and check out in seconds."
@@ -96,7 +99,7 @@ export default function Register() {
         </>
       }
     >
-      <AuthHeading
+      <PageHeading
         eyebrow="Join Urban Vogue"
         title="Create your account"
         lead="Save your sizes, build a wishlist and get first look at every drop."
@@ -160,21 +163,14 @@ export default function Register() {
           />
         </div>
 
-        <Button
-          type="submit"
-          size="control"
-          className="w-full"
-          loading={isSubmitting}
-          loadingText="Creating account…"
-        >
+        <Button type="submit" size="control" className="w-full" iconRight={ArrowRight} loading={isSubmitting} loadingText="Creating account…">
           Create account
-          <ArrowRight aria-hidden="true" strokeWidth={1.75} />
         </Button>
       </form>
 
       <p className="m-0 text-center text-sm text-ink-600">
         Already have an account? <TextLink to="/login">Log in</TextLink>
       </p>
-    </AuthLayout>
+    </SplitLayout>
   )
 }
