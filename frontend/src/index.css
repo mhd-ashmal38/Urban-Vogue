@@ -139,3 +139,9 @@
     color: var(--ink-500);
   }
 }
+
+/* Skeleton pulse (1.4s); components turn it off under prefers-reduced-motion. */
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}

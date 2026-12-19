@@ -22,12 +22,14 @@ import AdminOrderDetails from './pages/AdminOrderDetails'
 import AdminOrders from './pages/AdminOrders'
 import ProtectedRoute from './components/ProtectedRoute'
 import GuestRoute from './components/GuestRoute'
+import ComponentPreview from './pages/ComponentPreview'
 import MainLayout from './components/layout/MainLayout'
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {import.meta.env.DEV && <Route path="/dev/components" element={<ComponentPreview />} />}
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
