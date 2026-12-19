@@ -6,6 +6,8 @@ type CheckboxProps = Omit<React.ComponentProps<"input">, "type"> & {
   id: string
   /** The whole label is the hit area; links inside it use the accent colour. */
   label: React.ReactNode
+  /** Right-aligned extra, e.g. a result count. */
+  trailing?: React.ReactNode
   error?: string
 }
 
@@ -13,7 +15,7 @@ type CheckboxProps = Omit<React.ComponentProps<"input">, "type"> & {
  * 20px square checkbox. A native input keeps keyboard and form behaviour;
  * the visible box is drawn from its :checked and :focus-visible state.
  */
-function Checkbox({ id, label, error, className, ...props }: CheckboxProps) {
+function Checkbox({ id, label, trailing, error, className, ...props }: CheckboxProps) {
   const errorId = `${id}-error`
 
   return (
@@ -36,7 +38,8 @@ function Checkbox({ id, label, error, className, ...props }: CheckboxProps) {
         >
           <Check strokeWidth={1.75} className="size-4" />
         </span>
-        <span>{label}</span>
+        <span className={trailing != null ? "flex-1" : undefined}>{label}</span>
+        {trailing != null && <span className="text-[13px] text-ink-600">{trailing}</span>}
       </label>
       {error && (
         <p id={errorId} className="flex items-center gap-1.5 text-xs font-medium text-error-600">

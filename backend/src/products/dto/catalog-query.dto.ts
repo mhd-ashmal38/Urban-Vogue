@@ -30,6 +30,14 @@ const toList = ({ value }: { value: unknown }) =>
  */
 export class CatalogQueryDto {
   @ApiPropertyOptional({
+    example: 'tee',
+    description: 'Search product names',
+  })
+  @IsOptional()
+  @IsString()
+  q?: string;
+
+  @ApiPropertyOptional({
     example: 'topwear',
     description: 'Category slug; a group includes its subcategories',
   })
@@ -37,10 +45,14 @@ export class CatalogQueryDto {
   @IsString()
   category?: string;
 
-  @ApiPropertyOptional({ example: 't-shirts', description: 'Subcategory slug' })
+  @ApiPropertyOptional({
+    example: 't-shirts,shirts',
+    description: 'Subcategory slugs, comma-separated',
+  })
   @IsOptional()
-  @IsString()
-  sub?: string;
+  @Transform(toList)
+  @IsString({ each: true })
+  sub?: string[];
 
   @ApiPropertyOptional({ example: 20 })
   @IsOptional()

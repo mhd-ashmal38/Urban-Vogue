@@ -86,6 +86,7 @@ export class ProductsService {
    */
   async catalog(query: CatalogQueryDto) {
     const {
+      q,
       minPrice,
       maxPrice,
       size,
@@ -101,7 +102,16 @@ export class ProductsService {
       query.sub,
     );
     if (categoryIds && categoryIds.length === 0) {
-      return { items: [], total: 0, page, limit, facets: emptyFacets() };
+      return {
+        items: [],
+        total: 0,
+        page,
+        limit,
+        facets: {
+          ...emptyFacets(),
+          subcategories: await this.subcategoryCounts(query.category),
+        },
+      };
     }
 
     const inCategory: Prisma.ProductWhereInput = categoryIds
@@ -109,6 +119,7 @@ export class ProductsService {
       : {};
     const where: Prisma.ProductWhereInput = {
       ...inCategory,
+      ...(q && { name: { contains: q, mode: 'insensitive' as const } }),
       price: {
         ...(minPrice !== undefined && { gte: minPrice }),
         ...(maxPrice !== undefined && { lte: maxPrice }),
@@ -176,7 +187,16 @@ export class ProductsService {
 
     const total = items.length;
     items = items.slice((page - 1) * limit, page * limit);
-    return { items, total, page, limit, facets: buildFacets(inCategoryAll) };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      facets: {
+        ...buildFacets(inCategoryAll),
+        subcategories: await this.subcategoryCounts(query.category),
+      },
+    };
   }
 
   /**
@@ -213,23 +233,50 @@ export class ProductsService {
   }
 
   /**
-   * Category IDs for ?category=&sub=. undefined = no category filter;
-   * [] = an unknown slug, so nothing matches.
+   * Category IDs for ?category=&sub=. `sub` may list several subcategories
+   * ("t-shirts,shirts"). undefined = no category filter; [] = unknown slug(s),
+   * so nothing matches. Subs outside the given group are ignored.
    */
-  private async resolveCategoryIds(category?: string, sub?: string) {
-    const slug = sub ?? category;
-    if (!slug) return undefined;
+  private async resolveCategoryIds(category?: string, sub?: string[]) {
+    if (sub?.length) {
+      const subs = await this.prisma.category.findMany({
+        where: {
+          slug: { in: sub },
+          ...(category && { parent: { slug: category } }),
+        },
+        select: { id: true },
+      });
+      return subs.map((c) => c.id);
+    }
+    if (!category) return undefined;
     const found = await this.prisma.category.findUnique({
-      where: { slug },
-      include: {
-        children: { select: { id: true } },
-        parent: { select: { slug: true } },
-      },
+      where: { slug: category },
+      include: { children: { select: { id: true } } },
     });
     if (!found) return [];
-    // ?category=bottomwear&sub=t-shirts: the sub isn't in that group.
-    if (sub && category && found.parent?.slug !== category) return [];
     return [found.id, ...found.children.map((c) => c.id)];
+  }
+
+  /**
+   * Subcategories of a group with how many products each holds, for the
+   * Category filter. Empty when no group is chosen.
+   */
+  private async subcategoryCounts(category?: string) {
+    if (!category) return [];
+    const children = await this.prisma.category.findMany({
+      where: { parent: { slug: category } },
+      orderBy: [{ position: 'asc' }, { name: 'asc' }],
+      select: {
+        slug: true,
+        name: true,
+        _count: { select: { products: true } },
+      },
+    });
+    return children.map((c) => ({
+      slug: c.slug,
+      name: c.name,
+      count: c._count.products,
+    }));
   }
 
   /**
@@ -242,7 +289,7 @@ export class ProductsService {
     const product = await this.prisma.product.findUnique({
       where: { id },
       include: {
-        category: true,
+        category: { include: { parent: true } },
         variants: true,
       },
     });

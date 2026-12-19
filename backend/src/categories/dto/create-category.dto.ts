@@ -4,6 +4,8 @@ import {
   MinLength,
   Matches,
   IsUUID,
+  IsInt,
+  Min,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -57,4 +59,14 @@ export class CreateCategoryDto {
   @IsUUID()
   @IsOptional()
   parentId?: string;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Display order among siblings (lowest first)',
+    required: false,
+  })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
 }

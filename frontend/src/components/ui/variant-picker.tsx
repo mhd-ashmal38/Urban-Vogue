@@ -63,7 +63,14 @@ function SizePicker({ sizes, value, onChange, label = "Size", labelAction, hint,
   return (
     <fieldset className={cn("m-0 flex flex-col gap-3 border-0 p-0", className)}>
       <div className="flex items-center justify-between">
-        <legend className="float-left p-0 text-sm font-semibold text-ink-900">{label}</legend>
+        <legend className="float-left p-0 text-sm font-semibold text-ink-900">
+          {label}
+          {value && (
+            <>
+              : <span className="font-normal text-ink-600">{value}</span>
+            </>
+          )}
+        </legend>
         {labelAction}
       </div>
       <div className="grid grid-cols-3 gap-2 md:grid-cols-6">

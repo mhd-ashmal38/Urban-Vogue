@@ -43,17 +43,22 @@ const CATEGORY_TREE: {
 
 /** Upsert by slug so existing categories keep their IDs (and their products). */
 async function seedCategories() {
-  for (const group of CATEGORY_TREE) {
+  for (const [g, group] of CATEGORY_TREE.entries()) {
     const parent = await prisma.category.upsert({
       where: { slug: group.slug },
-      update: { name: group.name, parentId: null },
-      create: { name: group.name, slug: group.slug },
+      update: { name: group.name, parentId: null, position: g },
+      create: { name: group.name, slug: group.slug, position: g },
     });
-    for (const child of group.children) {
+    for (const [c, child] of group.children.entries()) {
       await prisma.category.upsert({
         where: { slug: child.slug },
-        update: { parentId: parent.id },
-        create: { name: child.name, slug: child.slug, parentId: parent.id },
+        update: { parentId: parent.id, position: c },
+        create: {
+          name: child.name,
+          slug: child.slug,
+          parentId: parent.id,
+          position: c,
+        },
       });
     }
   }

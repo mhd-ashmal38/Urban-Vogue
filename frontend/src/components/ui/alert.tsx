@@ -16,13 +16,15 @@ type AlertProps = Omit<React.ComponentProps<"div">, "title"> & {
   title: React.ReactNode
   /** What to do next. */
   children?: React.ReactNode
+  /** Optional control under the message, such as a "Try again" button. */
+  action?: React.ReactNode
 }
 
 /**
  * Inline banner at the top of a form reporting the result of a submit.
  * Errors are announced with role="alert", success and warnings with role="status".
  */
-function Alert({ tone, title, children, className, ...props }: AlertProps) {
+function Alert({ tone, title, children, action, className, ...props }: AlertProps) {
   const { ground, icon, Icon } = tones[tone]
 
   return (
@@ -35,6 +37,7 @@ function Alert({ tone, title, children, className, ...props }: AlertProps) {
       <div>
         <strong className="block font-semibold">{title}</strong>
         {children}
+        {action && <div className="mt-3">{action}</div>}
       </div>
     </div>
   )

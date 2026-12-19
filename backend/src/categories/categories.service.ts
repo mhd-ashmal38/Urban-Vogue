@@ -52,13 +52,15 @@ export class CategoriesService {
 
   /**
    * Top-level groups with their subcategories, for shop navigation.
-   * @returns Groups sorted by name, each with `children` sorted by name
+   * @returns Groups in display order, each with `children` in display order
    */
   async findTree() {
     return this.prisma.category.findMany({
       where: { parentId: null },
-      orderBy: { name: 'asc' },
-      include: { children: { orderBy: { name: 'asc' } } },
+      orderBy: [{ position: 'asc' }, { name: 'asc' }],
+      include: {
+        children: { orderBy: [{ position: 'asc' }, { name: 'asc' }] },
+      },
     });
   }
 
