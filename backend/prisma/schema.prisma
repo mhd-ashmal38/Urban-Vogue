@@ -27,6 +27,7 @@ model User {
   refreshTokenExpiry DateTime?
   cart               Cart?
   orders             Order[]
+  addresses          Address[]
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 }
@@ -62,7 +63,7 @@ model ProductVariant {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   color     String
   images    String[]
-  sizeStock Json     // Store as JSON: { "XS": 5, "S": 10, "M": 8, "L": 0, "XL": 3, "XXL": 0 }
+  sizeStock Json // Store as JSON: { "XS": 5, "S": 10, "M": 8, "L": 0, "XL": 3, "XXL": 0 }
   price     Decimal? @db.Decimal(10, 2)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -114,12 +115,15 @@ model Order {
   total           Decimal     @db.Decimal(10, 2)
   status          OrderStatus @default(PENDING)
   shippingAddress String
+  addressId       String?
+  address         Address?    @relation(fields: [addressId], references: [id], onDelete: SetNull)
   items           OrderItem[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
   @@index([userId])
   @@index([status])
+  @@index([addressId])
 }
 
 model OrderItem {
@@ -137,4 +141,24 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId])
+}
+
+model Address {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName      String
+  streetAddress String
+  apartment     String?
+  city          String
+  state         String
+  zipCode       String
+  country       String
+  phone         String
+  isPrimary     Boolean  @default(false)
+  orders        Order[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
 }
