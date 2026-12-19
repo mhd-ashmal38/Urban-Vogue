@@ -1,7 +1,64 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { seedProducts } from './seed-products';
 
 const prisma = new PrismaClient();
+
+/** Shop navigation: top-level groups and their subcategories (design/screens mega menu). */
+const CATEGORY_TREE: {
+  name: string;
+  slug: string;
+  children: { name: string; slug: string }[];
+}[] = [
+  {
+    name: 'Topwear',
+    slug: 'topwear',
+    children: [
+      { name: 'T-Shirts', slug: 't-shirts' },
+      { name: 'Shirts', slug: 'shirts' },
+      { name: 'Hoodies', slug: 'hoodies' },
+      { name: 'Jackets', slug: 'jackets' },
+    ],
+  },
+  {
+    name: 'Bottomwear',
+    slug: 'bottomwear',
+    children: [
+      { name: 'Trousers', slug: 'trousers' },
+      { name: 'Jeans', slug: 'jeans' },
+      { name: 'Shorts', slug: 'shorts' },
+      { name: 'Skirts', slug: 'skirts' },
+    ],
+  },
+  {
+    name: 'Footwear',
+    slug: 'footwear',
+    children: [
+      { name: 'Sneakers', slug: 'sneakers' },
+      { name: 'Boots', slug: 'boots' },
+      { name: 'Loafers', slug: 'loafers' },
+    ],
+  },
+];
+
+/** Upsert by slug so existing categories keep their IDs (and their products). */
+async function seedCategories() {
+  for (const group of CATEGORY_TREE) {
+    const parent = await prisma.category.upsert({
+      where: { slug: group.slug },
+      update: { name: group.name, parentId: null },
+      create: { name: group.name, slug: group.slug },
+    });
+    for (const child of group.children) {
+      await prisma.category.upsert({
+        where: { slug: child.slug },
+        update: { parentId: parent.id },
+        create: { name: child.name, slug: child.slug, parentId: parent.id },
+      });
+    }
+  }
+  console.log('Category tree created/updated');
+}
 
 async function main() {
   console.log('Starting seed...');
@@ -39,6 +96,9 @@ async function main() {
   });
 
   console.log('Test user created/updated:', testUser.email);
+
+  await seedCategories();
+  await seedProducts(prisma);
 
   console.log('Seed completed!');
 }

@@ -90,6 +90,20 @@ export class CategoriesController {
   }
 
   /**
+   * GET /categories/tree
+   * Top-level groups with their subcategories (public)
+   */
+  @Get('tree')
+  @ApiOperation({ summary: 'Get category groups with subcategories (public)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Category tree retrieved successfully',
+  })
+  findTree() {
+    return this.categoriesService.findTree();
+  }
+
+  /**
    * GET /categories/:id
    * Get a specific category by ID (public)
    * @param id - Category's UUID from URL parameter

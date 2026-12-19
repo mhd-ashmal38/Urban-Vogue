@@ -33,26 +33,36 @@ model User {
 }
 
 model Category {
-  id          String    @id @default(uuid())
-  name        String    @unique
+  id          String     @id @default(uuid())
+  name        String     @unique
+  /// URL key, e.g. "t-shirts" in /products?category=topwear&sub=t-shirts
+  slug        String     @unique
   description String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  /// Top-level groups (Topwear, Bottomwear, Footwear) have no parent.
+  parentId    String?
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    Category[] @relation("CategoryTree")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
   products    Product[]
+
+  @@index([parentId])
 }
 
 model Product {
-  id          String           @id @default(uuid())
-  name        String
-  description String?
-  price       Decimal          @db.Decimal(10, 2)
-  categoryId  String
-  category    Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  variants    ProductVariant[]
-  cartItems   CartItem[]
-  orderItems  OrderItem[]
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id             String           @id @default(uuid())
+  name           String
+  description    String?
+  price          Decimal          @db.Decimal(10, 2)
+  /// Original price when on sale; shown struck through. Null = not on sale.
+  compareAtPrice Decimal?         @db.Decimal(10, 2)
+  categoryId     String
+  category       Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants       ProductVariant[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@index([categoryId])
 }
