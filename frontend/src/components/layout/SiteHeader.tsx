@@ -1,3 +1,4 @@
+import { accountLinks } from '@/lib/accountLinks'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Dialog } from 'radix-ui'
@@ -304,11 +305,11 @@ function AccountMenu({ isAuthenticated, onLogout }: { isAuthenticated: boolean; 
         hidden={!open}
         className="absolute top-full right-0 z-40 mt-2 w-52 overflow-hidden rounded-md border border-border-200 bg-surface-0 py-1 shadow-lg"
       >
-        <Link to="/profile" className={item}>
+        <Link to={accountLinks.profile} className={item}>
           <User aria-hidden="true" strokeWidth={1.75} className="size-[18px]" />
           Profile
         </Link>
-        <Link to="/orders" className={item}>
+        <Link to={accountLinks.orders} className={item}>
           <Package aria-hidden="true" strokeWidth={1.75} className="size-[18px]" />
           My orders
         </Link>
@@ -411,15 +412,15 @@ function MobileMenu({
               })}
             </nav>
             <div className="flex flex-col">
-              <Link to="/wishlist" className={row}>
+              <Link to={accountLinks.wishlist} className={row}>
                 <Heart aria-hidden="true" strokeWidth={1.75} className="size-5" />
                 Wishlist
               </Link>
-              <Link to="/orders" className={row}>
+              <Link to={accountLinks.orders} className={row}>
                 <Package aria-hidden="true" strokeWidth={1.75} className="size-5" />
                 My orders
               </Link>
-              <Link to={isAuthenticated ? '/profile' : '/login'} className={row}>
+              <Link to={isAuthenticated ? accountLinks.hub : '/login'} className={row}>
                 <User aria-hidden="true" strokeWidth={1.75} className="size-5" />
                 Account
               </Link>

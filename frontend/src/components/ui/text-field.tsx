@@ -18,6 +18,10 @@ type TextFieldProps = Omit<React.ComponentProps<"input">, "size"> & {
   error?: string
   /** Trailing link in the label row (only "Forgot?" on the login password field). */
   labelAction?: React.ReactNode
+  /** Adds a grey "(optional)" after the label. */
+  optional?: boolean
+  /** Password fields get a show/hide button unless this is false (e.g. card security codes). */
+  revealToggle?: boolean
 }
 
 const hintToneClass: Record<HintTone, string> = {
@@ -38,12 +42,14 @@ function TextField({
   hintTone = "default",
   error,
   labelAction,
+  optional,
+  revealToggle = true,
   type = "text",
   className,
   ...inputProps
 }: TextFieldProps) {
   const [revealed, setRevealed] = React.useState(false)
-  const isPassword = type === "password"
+  const isPassword = type === "password" && revealToggle
   const hintId = `${id}-hint`
   const message = error ?? hint
   const tone: HintTone = error ? "error" : hintTone
@@ -53,6 +59,7 @@ function TextField({
       <div className="flex items-baseline justify-between">
         <Label htmlFor={id} className="mb-0">
           {label}
+          {optional && <span className="font-normal text-ink-600"> (optional)</span>}
         </Label>
         {labelAction}
       </div>

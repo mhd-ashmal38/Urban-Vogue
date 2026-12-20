@@ -1,3 +1,4 @@
+import { accountLinks } from '@/lib/accountLinks'
 import { Link } from 'react-router-dom'
 import { LEGAL_LINKS } from '@/lib/legalLinks'
 import { shopLinks } from '@/lib/shopLinks'
@@ -12,9 +13,9 @@ const HELP_LINKS = [
   { label: 'Contact us', to: LEGAL_LINKS.help },
 ]
 const ACCOUNT_LINKS = [
-  { label: 'My orders', to: '/orders' },
-  { label: 'Wishlist', to: '/wishlist' },
-  { label: 'Profile', to: '/profile' },
+  { label: 'My orders', to: accountLinks.orders },
+  { label: 'Wishlist', to: accountLinks.wishlist },
+  { label: 'Profile', to: accountLinks.profile },
   { label: 'Log in', to: '/login' },
 ]
 

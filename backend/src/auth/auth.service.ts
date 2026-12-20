@@ -24,7 +24,7 @@ import { EmailService } from '../email/email.service';
 export const RESET_CODE_TTL_MINUTES = 10;
 const RESET_TOKEN_TTL_MINUTES = 15;
 const MAX_RESET_CODE_ATTEMPTS = 5;
-const REFRESH_TOKEN_TTL_DAYS = 7;
+export const REFRESH_TOKEN_TTL_DAYS = 7;
 
 /**
  * The reset flow stores one hashed secret in `resetToken`, prefixed with the

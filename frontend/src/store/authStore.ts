@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import { useCartStore } from './cartStore'
+import { useWishlistStore } from './wishlistStore'
 
 const REMEMBER_KEY = 'auth-remember'
 
@@ -69,6 +70,7 @@ export const useAuthStore = create<AuthStore>()(
         // Fetch user's cart from backend (only for non-admin users)
         if (user.role !== 'ADMIN') {
           useCartStore.getState().fetchCart()
+          void useWishlistStore.getState().sync().catch(() => undefined)
         }
       },
 
@@ -89,6 +91,7 @@ export const useAuthStore = create<AuthStore>()(
         })
         // Clear cart on logout
         useCartStore.getState().clearCart()
+        useWishlistStore.getState().reset()
       },
 
       // Update user data (e.g., after profile update)

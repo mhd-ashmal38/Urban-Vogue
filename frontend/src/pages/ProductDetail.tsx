@@ -282,7 +282,7 @@ export default function ProductDetail() {
               {compareAt && (
                 <>
                   <s className="text-base font-normal text-ink-500">{formatPrice(compareAt)}</s>
-                  <span className="text-base text-accent-600">-{discountPercent(price, compareAt)}%</span>
+                  <span className="text-base text-accent-600">-{discountPercent(compareAt, price)}%</span>
                 </>
               )}
             </span>

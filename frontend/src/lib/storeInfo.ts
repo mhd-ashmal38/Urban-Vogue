@@ -25,3 +25,18 @@ export const SIZE_GUIDE: { size: string; chest: number; length: number }[] = [
 ]
 
 export const SIZE_GUIDE_NOTE = 'Measure around the fullest part of your chest. Between sizes? Size down for this oversized fit.'
+
+/** Shown under the card form. Payments are simulated: nothing is charged or stored. */
+export const PAYMENT_NOTE =
+  'Payments in this store are simulated: card details are checked, never charged. We never store your full card number.'
+
+/** How long banks usually take to show a refund, in business days. */
+export const REFUND_DAYS = { min: 3, max: 5 }
+
+/** Tracking pages by carrier name (as staff type it on the order). */
+export const CARRIER_TRACKING: Record<string, (n: string) => string> = {
+  ups: (n) => `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`,
+  usps: (n) => `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}`,
+  fedex: (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`,
+  dhl: (n) => `https://www.dhl.com/en/express/tracking.html?AWB=${encodeURIComponent(n)}`,
+}

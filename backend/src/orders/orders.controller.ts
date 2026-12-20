@@ -51,6 +51,12 @@ export class OrdersController {
    * GET /orders
    * Get current user's orders
    */
+  @Get('delivery-options')
+  @ApiOperation({ summary: 'Delivery options and the free-shipping threshold' })
+  deliveryOptions() {
+    return this.ordersService.deliveryOptions();
+  }
+
   @Get()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('JWT-auth')
@@ -65,6 +71,18 @@ export class OrdersController {
    * GET /orders/:id
    * Get specific order by ID
    */
+  @Get('admin/all')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Get all orders' })
+  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - Admin only' })
+  getAllOrders() {
+    return this.ordersService.getAllOrders();
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('JWT-auth')
@@ -81,6 +99,14 @@ export class OrdersController {
    * PATCH /orders/:id
    * Update order status (admin only)
    */
+  @Post(':id/cancel')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Cancel my order while it is pending' })
+  cancelOrder(@Request() req: AuthRequest, @Param('id') id: string) {
+    return this.ordersService.cancelOwnOrder(id, req.user.id);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
@@ -102,15 +128,4 @@ export class OrdersController {
    * GET /orders/admin/all
    * Get all orders (admin only)
    */
-  @Get('admin/all')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
-  @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Get all orders' })
-  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 403, description: 'Forbidden - Admin only' })
-  getAllOrders() {
-    return this.ordersService.getAllOrders();
-  }
 }

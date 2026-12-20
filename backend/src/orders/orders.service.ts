@@ -1,391 +1,279 @@
 import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
-  ForbiddenException,
-  BadRequestException,
 } from '@nestjs/common';
+import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
-import { Prisma } from '@prisma/client';
+import {
+  DELIVERY_OPTIONS,
+  FREE_SHIPPING_THRESHOLD,
+  shippingFee,
+} from './delivery.config';
+import { simulateCharge } from './payment';
+
+const ORDER_INCLUDE = {
+  items: { include: { product: { include: { variants: true } } } },
+  address: true,
+} satisfies Prisma.OrderInclude;
+
+const ADMIN_INCLUDE = {
+  ...ORDER_INCLUDE,
+  user: { select: { id: true, name: true, email: true } },
+} satisfies Prisma.OrderInclude;
+
+/** Timestamp column set when an order moves into each status. */
+const STATUS_DATE: Partial<Record<OrderStatus, keyof Prisma.OrderUpdateInput>> =
+  {
+    PROCESSING: 'processingAt',
+    SHIPPED: 'shippedAt',
+    DELIVERED: 'deliveredAt',
+    CANCELLED: 'cancelledAt',
+  };
+
+type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
+  deliveryOptions() {
+    return {
+      freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+      options: Object.values(DELIVERY_OPTIONS),
+    };
+  }
+
   /**
-   * Create an order from user's cart
+   * Place an order from the user's cart: check stock and prices, take the
+   * simulated payment, deduct stock and empty the cart in one transaction.
    */
-  async createOrder(
-    userId: string,
-    createOrderDto: CreateOrderDto,
-  ): Promise<
-    /* eslint-disable prettier/prettier */
-    Prisma.OrderGetPayload<{
-      include: {
-        items: {
-          include: {
-            product: {
-              include: {
-                variants: true,
-              },
-            },
-          },
+  async createOrder(userId: string, dto: CreateOrderDto) {
+    const [cart, address] = await Promise.all([
+      this.prisma.cart.findUnique({
+        where: { userId },
+        include: {
+          items: { include: { product: { include: { variants: true } } } },
         },
-      },
-    }>
-    /* eslint-enable prettier/prettier */
-  > {
-    // Get user's cart
-    const cart = await this.prisma.cart.findUnique({
-      where: { userId },
-      include: {
-        items: {
-          include: {
-            product: {
-              include: {
-                variants: true,
-              },
-            },
-          },
-        },
-      },
-    });
+      }),
+      this.prisma.address.findFirst({ where: { id: dto.addressId, userId } }),
+    ]);
 
     if (!cart || cart.items.length === 0) {
-      throw new BadRequestException('Cart is empty');
+      throw new BadRequestException('Your bag is empty.');
+    }
+    if (!address) {
+      throw new BadRequestException('Choose a delivery address.');
     }
 
-    // Validate stock availability and prepare variant updates
-    const variantUpdates: Array<{
-      variantId: string;
-      size: string;
-      quantity: number;
-    }> = [];
-
-    for (const item of cart.items) {
-      const matchingVariant = item.product.variants?.find(
-        (variant) => variant.color === item.color,
-      );
-
-      if (!matchingVariant) {
-        throw new BadRequestException(
-          `Variant not found for color: ${item.color}`,
+    const changes: string[] = [];
+    const lines = cart.items.map((item) => {
+      const variant = item.product.variants.find((v) => v.color === item.color);
+      const stock =
+        (variant?.sizeStock as Record<string, number> | undefined)?.[
+          item.size ?? ''
+        ] ?? 0;
+      if (!variant || stock < item.quantity) {
+        changes.push(
+          stock === 0
+            ? `${item.product.name} (${item.color}, ${item.size}) is sold out.`
+            : `Only ${stock} left of ${item.product.name} (${item.color}, ${item.size}).`,
         );
       }
+      const price = Number(variant?.price ?? item.product.price);
+      return { item, variant, price };
+    });
 
-      const sizeStock =
-        (matchingVariant.sizeStock as Record<string, number>) || {};
-      const currentStock = sizeStock[item.size || ''] || 0;
+    if (changes.length) {
+      throw new ConflictException({ code: 'STOCK_CHANGED', changes });
+    }
 
-      if (currentStock < item.quantity) {
-        throw new BadRequestException(
-          `Insufficient stock for ${item.product.name} (${item.color}, ${item.size}). Available: ${currentStock}, Requested: ${item.quantity}`,
-        );
-      }
+    const subtotal = lines.reduce(
+      (sum, l) => sum + l.price * l.item.quantity,
+      0,
+    );
+    const fee = shippingFee(dto.deliveryMethod, subtotal);
+    const total = Math.round((subtotal + fee) * 100) / 100;
 
-      variantUpdates.push({
-        variantId: matchingVariant.id,
-        size: item.size || '',
-        quantity: item.quantity,
+    if (
+      dto.expectedTotal !== undefined &&
+      Math.abs(dto.expectedTotal - total) > 0.005
+    ) {
+      throw new ConflictException({
+        code: 'PRICE_CHANGED',
+        changes: ['Prices in your bag have changed since you last looked.'],
+        total,
       });
     }
 
-    // Calculate total
-    const total = cart.items.reduce<number>(
-      (sum: number, item) => sum + Number(item.product.price) * item.quantity,
-      0,
-    );
+    const card = simulateCharge(dto.card);
 
-    // Use transaction to ensure atomicity
-    const order = await this.prisma.$transaction(
-      async (
-        tx,
-      ): Promise<
-        Prisma.OrderGetPayload<{
-          include: {
-            items: {
-              include: {
-                product: {
-                  include: {
-                    variants: true;
-                  };
-                };
-              };
-            };
-          };
-        }>
-      > => {
-        // Deduct stock from variants
-        for (const update of variantUpdates) {
-          const variant = await tx.productVariant.findUnique({
-            where: { id: update.variantId },
-          });
-
-          if (!variant) {
-            throw new BadRequestException('Variant not found');
-          }
-
-          const sizeStock = (variant.sizeStock as Record<string, number>) || {};
-          const updatedSizeStock = { ...sizeStock };
-          updatedSizeStock[update.size] =
-            (updatedSizeStock[update.size] || 0) - update.quantity;
-
-          await tx.productVariant.update({
-            where: { id: update.variantId },
-            data: { sizeStock: updatedSizeStock },
-          });
-        }
-
-        // Create order with items
-        const newOrder = await tx.order.create({
-          data: {
-            userId,
-            total,
-            shippingAddress: createOrderDto.shippingAddress,
-            status: 'PENDING',
-            items: {
-              create: cart.items.map((item) => {
-                const matchingVariant = item.product.variants?.find(
-                  (variant) => variant.color === item.color,
-                );
-
-                return {
-                  productId: item.productId,
-                  quantity: item.quantity,
-                  price: item.product.price,
-                  size: item.size,
-                  color: item.color,
-                  image:
-                    matchingVariant && matchingVariant.images.length > 0
-                      ? matchingVariant.images[0]
-                      : null,
-                };
-              }),
-            },
+    return this.prisma.$transaction(async (tx) => {
+      for (const { item, variant } of lines) {
+        await this.adjustStock(
+          tx,
+          variant!.id,
+          item.size ?? '',
+          -item.quantity,
+        );
+      }
+      const order = await tx.order.create({
+        data: {
+          userId,
+          addressId: address.id,
+          shippingAddress: formatAddress(address),
+          deliveryMethod: dto.deliveryMethod,
+          subtotal,
+          shippingFee: fee,
+          total,
+          cardBrand: card.brand,
+          cardLast4: card.last4,
+          status: 'PENDING',
+          items: {
+            create: lines.map(({ item, variant, price }) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+              price,
+              size: item.size,
+              color: item.color,
+              image: variant?.images[0] ?? null,
+            })),
           },
-          include: {
-            items: {
-              include: {
-                product: {
-                  include: {
-                    variants: true,
-                  },
-                },
-              },
-            },
-          },
-        });
-
-        // Clear the cart
-        await tx.cartItem.deleteMany({
-          where: { cartId: cart.id },
-        });
-
-        return newOrder;
-      },
-    );
-
-    return order;
+        },
+        include: ORDER_INCLUDE,
+      });
+      await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+      return order;
+    });
   }
 
-  /**
-   * Get all orders for a user
-   */
-  async getUserOrders(userId: string): Promise<any> {
-    return await this.prisma.order.findMany({
+  getUserOrders(userId: string) {
+    return this.prisma.order.findMany({
       where: { userId },
-      include: {
-        items: {
-          include: {
-            product: {
-              include: {
-                variants: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
+      include: ORDER_INCLUDE,
+      orderBy: { createdAt: 'desc' },
     });
   }
 
-  /**
-   * Get a specific order by ID
-   */
-  async getOrderById(
-    orderId: string,
-    userId: string,
-    userRole: string,
-  ): Promise<any> {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      include: {
-        items: {
-          include: {
-            product: {
-              include: {
-                variants: true,
-              },
-            },
-          },
-        },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
+  /** Accepts the order id or its number ("10482" or "UV-10482"). */
+  async getOrderById(idOrNumber: string, userId: string, userRole: string) {
+    const order = await this.prisma.order.findFirst({
+      where: orderWhere(idOrNumber),
+      include: ADMIN_INCLUDE,
     });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    // Check if user owns the order or is admin
+    if (!order) throw new NotFoundException('Order not found');
     if (order.userId !== userId && userRole !== 'ADMIN') {
       throw new ForbiddenException(
         'You do not have permission to view this order',
       );
     }
-
     return order;
   }
 
-  /**
-   * Update order status (admin only)
-   */
-  async updateOrderStatus(
-    orderId: string,
-    updateOrderDto: UpdateOrderDto,
-  ): Promise<any> {
+  /** Customers can cancel their own order while it is still pending. */
+  async cancelOwnOrder(idOrNumber: string, userId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { ...orderWhere(idOrNumber), userId },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status !== 'PENDING') {
+      throw new BadRequestException(
+        "This order is already being prepared, so it can't be cancelled. Contact us for help.",
+      );
+    }
+    return this.updateOrderStatus(order.id, { status: 'CANCELLED' });
+  }
+
+  /** Admin status change. Cancelling restores stock. */
+  async updateOrderStatus(orderId: string, dto: UpdateOrderDto) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: {
-        items: {
-          include: {
-            product: {
-              include: {
-                variants: true,
-              },
-            },
-          },
-        },
-      },
+      include: ORDER_INCLUDE,
     });
+    if (!order) throw new NotFoundException('Order not found');
 
-    if (!order) {
-      throw new NotFoundException('Order not found');
+    const data: Prisma.OrderUpdateInput = {
+      carrier: dto.carrier,
+      trackingNumber: dto.trackingNumber,
+    };
+    if (dto.status && dto.status !== order.status) {
+      data.status = dto.status;
+      const dateField = STATUS_DATE[dto.status];
+      if (dateField) (data as Record<string, unknown>)[dateField] = new Date();
     }
 
-    // If cancelling, restore stock
-    if (updateOrderDto.status === 'CANCELLED' && order.status !== 'CANCELLED') {
-      await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.status === 'CANCELLED' && order.status !== 'CANCELLED') {
         for (const item of order.items) {
-          const matchingVariant = item.product.variants?.find(
-            (variant) => variant.color === item.color,
+          const variant = item.product.variants.find(
+            (v) => v.color === item.color,
           );
-
-          if (!matchingVariant) {
-            continue; // Skip if variant not found
+          if (variant) {
+            await this.adjustStock(
+              tx,
+              variant.id,
+              item.size ?? '',
+              item.quantity,
+            );
           }
-
-          const variant = await tx.productVariant.findUnique({
-            where: { id: matchingVariant.id },
-          });
-
-          if (!variant) {
-            continue;
-          }
-
-          // Restore stock
-          const sizeStock = (variant.sizeStock as Record<string, number>) || {};
-          const updatedSizeStock = { ...sizeStock };
-          const size = item.size || '';
-
-          updatedSizeStock[size] =
-            (updatedSizeStock[size] || 0) + item.quantity;
-
-          await tx.productVariant.update({
-            where: { id: matchingVariant.id },
-            data: { sizeStock: updatedSizeStock },
-          });
         }
-
-        // Update order status
-        await tx.order.update({
-          where: { id: orderId },
-          data: { status: updateOrderDto.status },
-        });
-      });
-
-      // Return updated order
-      return await this.prisma.order.findUnique({
+      }
+      return tx.order.update({
         where: { id: orderId },
-        include: {
-          items: {
-            include: {
-              product: {
-                include: {
-                  variants: true,
-                },
-              },
-            },
-          },
-        },
+        data,
+        include: ORDER_INCLUDE,
       });
-    }
-
-    // Normal status update
-    return await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status: updateOrderDto.status,
-      },
-      include: {
-        items: {
-          include: {
-            product: {
-              include: {
-                variants: true,
-              },
-            },
-          },
-        },
-      },
     });
   }
 
-  /**
-   * Get all orders (admin only)
-   */
-  async getAllOrders(): Promise<any> {
-    return await this.prisma.order.findMany({
-      include: {
-        items: {
-          include: {
-            product: {
-              include: {
-                variants: true,
-              },
-            },
-          },
-        },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
+  getAllOrders() {
+    return this.prisma.order.findMany({
+      include: ADMIN_INCLUDE,
+      orderBy: { createdAt: 'desc' },
     });
   }
+
+  private async adjustStock(
+    tx: Tx,
+    variantId: string,
+    size: string,
+    by: number,
+  ) {
+    const variant = await tx.productVariant.findUnique({
+      where: { id: variantId },
+    });
+    if (!variant) return;
+    const sizeStock = {
+      ...((variant.sizeStock as Record<string, number>) ?? {}),
+    };
+    sizeStock[size] = (sizeStock[size] ?? 0) + by;
+    await tx.productVariant.update({
+      where: { id: variantId },
+      data: { sizeStock },
+    });
+  }
+}
+
+function orderWhere(idOrNumber: string): Prisma.OrderWhereInput {
+  const number = /^(UV-)?(\d+)$/i.exec(idOrNumber);
+  return number ? { orderNumber: Number(number[2]) } : { id: idOrNumber };
+}
+
+function formatAddress(a: {
+  fullName: string;
+  streetAddress: string;
+  apartment: string | null;
+  city: string;
+  state: string;
+  zipCode: string;
+  country: string;
+}): string {
+  const street = a.apartment
+    ? `${a.streetAddress}, ${a.apartment}`
+    : a.streetAddress;
+  return `${a.fullName}, ${street}, ${a.city}, ${a.state} ${a.zipCode}, ${a.country}`;
 }

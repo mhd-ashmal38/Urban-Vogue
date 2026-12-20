@@ -27,11 +27,9 @@ export class CartService {
     });
 
     if (cart) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return
       return cart;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return this.prisma.cart.create({
       data: {
         userId,
@@ -60,6 +58,8 @@ export class CartService {
       size: string | null;
       color: string | null;
       image: string | null;
+      /** Units left in this colour and size. */
+      stock: number;
     }>;
     total: number;
   }> {
@@ -98,8 +98,12 @@ export class CartService {
           id: item.id,
           productId: item.productId,
           name: item.product.name,
-          price: Number(item.product.price),
+          price: Number(matchingVariant?.price ?? item.product.price),
           quantity: item.quantity,
+          stock:
+            (
+              matchingVariant?.sizeStock as Record<string, number> | undefined
+            )?.[item.size ?? ''] ?? 0,
           size: item.size,
           color: item.color,
           image:

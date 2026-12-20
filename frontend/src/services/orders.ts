@@ -1,4 +1,5 @@
 import api from './api'
+import type { Address } from './account'
 
 export interface OrderItem {
   id: string
@@ -20,12 +21,29 @@ export interface OrderItem {
   }
 }
 
+export type OrderStatus = 'PENDING' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
+export type DeliveryMethod = 'STANDARD' | 'EXPRESS'
+
 export interface Order {
   id: string
+  /** Shown as "UV-10482". */
+  orderNumber: number
   userId: string
+  subtotal: number | string
+  shippingFee: number | string
   total: number
-  status: 'PENDING' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
+  status: OrderStatus
+  deliveryMethod: DeliveryMethod
+  cardBrand: string | null
+  cardLast4: string | null
+  carrier: string | null
+  trackingNumber: string | null
+  processingAt: string | null
+  shippedAt: string | null
+  deliveredAt: string | null
+  cancelledAt: string | null
   shippingAddress: string
+  address?: Address | null
   items: OrderItem[]
   createdAt: string
   updatedAt: string
@@ -36,12 +54,40 @@ export interface Order {
   }
 }
 
+export interface CardDetails {
+  number: string
+  expiry: string
+  cvc: string
+  name: string
+}
+
 export interface CreateOrderDto {
-  shippingAddress: string
+  addressId: string
+  deliveryMethod: DeliveryMethod
+  card: CardDetails
+  /** Total the customer saw; the API answers 409 if it no longer matches. */
+  expectedTotal?: number
+}
+
+export interface DeliveryOption {
+  method: DeliveryMethod
+  name: string
+  minDays: number
+  maxDays: number
+  fee: number
+  freeOverThreshold: boolean
+  cutoff?: string
+}
+
+export interface DeliveryOptions {
+  freeShippingThreshold: number
+  options: DeliveryOption[]
 }
 
 export interface UpdateOrderDto {
-  status?: 'PENDING' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
+  status?: OrderStatus
+  carrier?: string
+  trackingNumber?: string
 }
 
 // Order API methods
@@ -53,6 +99,16 @@ export const orderApi = {
   },
 
   // Get current user's orders
+  cancelOrder: async (orderId: string): Promise<Order> => {
+    const response = await api.post<Order>(`/orders/${orderId}/cancel`)
+    return response.data
+  },
+
+  deliveryOptions: async (): Promise<DeliveryOptions> => {
+    const response = await api.get<DeliveryOptions>('/orders/delivery-options')
+    return response.data
+  },
+
   getUserOrders: async (): Promise<Order[]> => {
     const response = await api.get<Order[]>('/orders')
     return response.data

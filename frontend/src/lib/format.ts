@@ -12,3 +12,8 @@ export function discountPercent(compareAt: number | string, price: number | stri
   const was = Number(compareAt)
   return was > 0 ? Math.round((1 - Number(price) / was) * 100) : 0
 }
+
+/** Always two decimals, for bag and order totals: $38.00. */
+export function formatMoney(value: number | string): string {
+  return usd.format(Number(value))
+}
