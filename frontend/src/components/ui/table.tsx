@@ -4,9 +4,15 @@ import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ChevronsUpDown } fro
 
 export interface Column<T> {
   header: string
+  /** A field of the row, or any id for computed columns that use `render` */
   key: string
   className?: string
-  render?: (value: unknown, row: T, index: number) => React.ReactNode
+  /**
+   * `value` is the row's field named by `key`. It is typed loosely so each
+   * column can declare its own field type, e.g. `(value: boolean) => …`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  render?: (value: any, row: T, index: number) => React.ReactNode
   sortable?: boolean
 }
 

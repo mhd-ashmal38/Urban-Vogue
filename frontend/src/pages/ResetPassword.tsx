@@ -1,153 +1,134 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { Lock } from 'lucide-react'
-import { toast } from 'sonner'
+import { useForm, useWatch } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowRight, Lock } from 'lucide-react'
 import { authApi } from '../services/auth'
+import { getApiErrorMessage } from '../services/api'
+import { newPasswordSchema } from '../lib/password'
+import type { ResetPasswordState } from '../lib/passwordReset'
+import SplitLayout from '../components/layout/SplitLayout'
+import LegalFooter from '../components/layout/LegalFooter'
+import { PageHeading } from '../components/ui/page-heading'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Label } from '../components/ui/label'
-import { P, Small } from '../components/ui/typography'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card'
+import { TextLink } from '../components/ui/text-link'
+import { Alert } from '../components/ui/alert'
+import { PasswordStrength } from '../components/ui/password-strength'
+import { TextField } from '../components/ui/text-field'
+
+const resetPasswordSchema = z
+  .object({
+    password: newPasswordSchema,
+    confirmPassword: z.string().min(1, 'Re-enter your new password.'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "These passwords don't match. Re-enter the same password.",
+    path: ['confirmPassword'],
+  })
+
+type ResetPasswordForm = z.infer<typeof resetPasswordSchema>
 
 export default function ResetPassword() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const token = searchParams.get('token')
+  const resetToken = (useLocation().state as Partial<ResetPasswordState> | null)?.resetToken
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirmPassword?: string }>({})
+  const {
+    register,
+    handleSubmit,
+    control,
+    formState: { errors, isSubmitting },
+  } = useForm<ResetPasswordForm>({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: { password: '', confirmPassword: '' },
+  })
 
-  const validateForm = () => {
-    const errors: { password?: string; confirmPassword?: string } = {}
+  const [password, confirmPassword] = useWatch({
+    control,
+    name: ['password', 'confirmPassword'],
+  })
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword
 
-    if (!password) {
-      errors.password = 'Password is required'
-    } else if (password.length < 6) {
-      errors.password = 'Password must be at least 6 characters'
-    }
-
-    if (!confirmPassword) {
-      errors.confirmPassword = 'Please confirm your password'
-    } else if (password !== confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match'
-    }
-
-    setFieldErrors(errors)
-    return Object.keys(errors).length === 0
+  // Reached without a verified code (e.g. a bookmarked URL)
+  if (!resetToken) {
+    return <Navigate to="/forgot-password" replace />
   }
 
-  const onSubmit = async (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-
-    if (!token) {
-      toast.error('Invalid or missing reset token. Please request a new password reset.')
-      return
-    }
-
-    if (!validateForm()) {
-      return
-    }
-
-    console.log('Reset password request')
-    setIsLoading(true)
+  const onSubmit = async ({ password }: ResetPasswordForm) => {
+    setSubmitError(null)
 
     try {
-      await authApi.resetPassword({ token, password })
-      console.log('Password reset successful')
-      toast.success('Password reset successful! Redirecting to login...')
-      // Redirect to login after 2 seconds
-      setTimeout(() => {
-        navigate('/login')
-      }, 2000)
-    } catch (err: unknown) {
-      console.error('Reset password error:', err)
-      const error = err as { response?: { data?: { message?: string } } }
-      toast.error(error.response?.data?.message || 'Failed to reset password. Please try again.')
-    } finally {
-      setIsLoading(false)
+      await authApi.resetPassword({ token: resetToken, password })
+      navigate('/login', { replace: true, state: { notice: 'password-updated' } })
+    } catch (error) {
+      setSubmitError(
+        getApiErrorMessage(error, "We couldn't update your password. Try again in a moment.")
+      )
     }
-  }
-
-  if (!token) {
-    return (
-      <div className="min-h-screen w-full flex items-center justify-center p-4">
-        <Card className="max-w-md w-[90%] max-h-[90vh] shadow-xl text-center">
-          <CardContent className="py-8">
-            <P className="text-gray-600">Invalid or missing reset token.</P>
-            <Link to="/forgot-password" className="text-blue-600 hover:text-blue-800 font-semibold mt-4 inline-block">
-              Request a new password reset
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    )
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4">
-      <Card className="max-w-md w-[90%] max-h-[90vh] shadow-xl">
-        <CardHeader className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-t-xl">
-          <CardTitle className="text-3xl font-bold text-center text-white">Reset Password</CardTitle>
-          <CardDescription className="text-center text-blue-100 mt-2">
-            Enter your new password below
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-y-auto flex-1 w-full py-6">
+    <SplitLayout
+      eyebrow="New season · Autumn / Winter"
+      footer={<LegalFooter />}
+      statement="A fresh start, in style."
+      lead="One last step and you're back in."
+      mobileHeader={{ variant: 'back', to: '/forgot-password' }}
+    >
+      <PageHeading
+        eyebrow="Step 3 of 3"
+        title="Set a new password"
+        lead="Choose something you haven't used here before."
+      />
 
-          <div className="space-y-5 w-full">
-            {/* Password Field */}
-            <div className="w-full">
-              <Label>New Password</Label>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                icon={<Lock className="w-5 h-5 text-gray-400" />}
-                placeholder="Enter new password"
-                disabled={!token}
-              />
-              {fieldErrors.password && (
-                <Small className="text-red-500 mt-1">{fieldErrors.password}</Small>
-              )}
-            </div>
+      {submitError ? (
+        <Alert tone="error" title="Password not updated">
+          {submitError}
+        </Alert>
+      ) : (
+        <Alert tone="success" title="Code verified">
+          You can now choose a new password.
+        </Alert>
+      )}
 
-            {/* Confirm Password Field */}
-            <div className="w-full">
-              <Label>Confirm Password</Label>
-              <Input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                icon={<Lock className="w-5 h-5 text-gray-400" />}
-                placeholder="Confirm new password"
-                disabled={!token}
-              />
-              {fieldErrors.confirmPassword && (
-                <Small className="text-red-500 mt-1">{fieldErrors.confirmPassword}</Small>
-              )}
-            </div>
-
-            {/* Submit Button */}
-            <Button
-              onClick={onSubmit}
-              disabled={isLoading || !token}
-              className="w-full bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 rounded-lg shadow-md transition-all duration-300"
-            >
-              {isLoading ? 'Resetting...' : 'Reset Password'}
-            </Button>
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="contents">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2.5">
+            <TextField
+              id="reset-password"
+              label="New password"
+              type="password"
+              icon={Lock}
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+              error={errors.password?.message}
+              {...register('password')}
+            />
+            <PasswordStrength password={password} />
           </div>
+          <TextField
+            id="reset-confirm-password"
+            label="Confirm new password"
+            type="password"
+            icon={Lock}
+            placeholder="Re-enter your password"
+            autoComplete="new-password"
+            error={errors.confirmPassword?.message}
+            hint={passwordsMatch ? 'Both passwords match.' : undefined}
+            hintTone="success"
+            {...register('confirmPassword')}
+          />
+        </div>
 
-          {/* Back to Login */}
-          <P className="text-center mt-6">
-            <Link to="/login" className="text-blue-600 hover:text-blue-800 font-semibold">
-              Back to Login
-            </Link>
-          </P>
-        </CardContent>
-      </Card>
-    </div>
+        <Button type="submit" size="control" className="w-full" iconRight={ArrowRight} loading={isSubmitting} loadingText="Updating password…">
+          Update password
+        </Button>
+      </form>
+
+      <p className="m-0 text-center text-sm text-ink-600">
+        <TextLink to="/login">Back to log in</TextLink>
+      </p>
+    </SplitLayout>
   )
 }

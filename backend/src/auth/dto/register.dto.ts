@@ -1,25 +1,37 @@
-import { IsEmail, IsString, MinLength, IsOptional } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { IsNewPassword } from './password.rules';
 
 /**
  * RegisterDto - Defines the structure for user registration
  *
- * This DTO validates registration data:
  * - email: Must be a valid email format
- * - password: Must be at least 6 characters
- * - name: Optional (user can register without providing name)
- *
- * Similar to CreateUserDto but specifically for auth flow
- * This separation allows different validation rules for auth vs admin user creation
+ * - password: At least 8 characters with a letter and a number
+ * - name: Optional, up to 100 characters
+ * - marketingOptIn: Optional, defaults to false (never pre-checked)
  */
 export class RegisterDto {
-  @IsEmail()
+  @ApiProperty({ example: 'jane@example.com' })
+  @IsEmail({}, { message: 'Enter a valid email, like name@example.com.' })
   email: string;
 
-  @IsString()
-  @MinLength(6)
+  @IsNewPassword()
   password: string;
 
+  @ApiProperty({ example: 'Jane Cooper', required: false })
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   name?: string;
+
+  @ApiProperty({ example: false, required: false })
+  @IsBoolean()
+  @IsOptional()
+  marketingOptIn?: boolean;
 }

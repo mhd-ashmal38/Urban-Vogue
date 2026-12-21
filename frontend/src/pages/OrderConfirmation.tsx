@@ -1,204 +1,219 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
-import { CheckCircle, Package, MapPin, ArrowRight, Calendar, DollarSign, ShoppingBag } from 'lucide-react'
-import { orderApi, type Order } from '../services/orders'
-import { Button } from '../components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowRight, CircleCheck, CreditCard, MapPin, Truck } from 'lucide-react'
+import { orderApi, type Order } from '@/services/orders'
+import { useAuthStore } from '@/store/authStore'
+import { deliveryDays, useDeliveryOptions } from '@/hooks/useDeliveryOptions'
+import { formatMoney } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { LEGAL_LINKS } from '@/lib/legalLinks'
+import {
+  deliveryLine,
+  deliveryWindow,
+  formatDateTime,
+  orderAddressLines,
+  orderCode,
+  orderItemDetail,
+  orderItemImage,
+  paymentLine,
+  isCashOnDelivery,
+} from '@/lib/order'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { InfoTile } from '@/components/ui/info-tile'
+import { OrderSummary } from '@/components/ui/order-summary'
+import { ProgressTimeline } from '@/components/ui/progress-timeline'
+import { Skeleton } from '@/components/ui/skeleton'
+
+const inlineLink = 'font-semibold text-accent-600 underline underline-offset-2'
 
 export default function OrderConfirmation() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
+  const user = useAuthStore((s) => s.user)
+  const delivery = useDeliveryOptions()
   const [order, setOrder] = useState<Order | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [prevKey, setPrevKey] = useState(`${id}:${attempt}`)
+
+  // Reset when the order or attempt changes (render-time, not in an effect).
+  if (prevKey !== `${id}:${attempt}`) {
+    setPrevKey(`${id}:${attempt}`)
+    setOrder(null)
+    setFailed(false)
+  }
 
   useEffect(() => {
-    const fetchOrder = async () => {
-      if (!id) return
-
-      try {
-        const orderData = await orderApi.getOrderById(id)
-        setOrder(orderData)
-      } catch (error) {
-        console.error('Failed to fetch order:', error)
-      } finally {
-        setLoading(false)
-      }
+    let live = true
+    orderApi
+      .getOrderById(id)
+      .then((o) => live && setOrder(o))
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
     }
+  }, [id, attempt])
 
-    fetchOrder()
-  }, [id])
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading order details...</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (!order) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-gray-600">Order not found</p>
-          <Link to="/products">
-            <Button className="mt-4 bg-purple-600 hover:bg-purple-700 text-white">
-              Continue Shopping
-            </Button>
-          </Link>
-        </div>
-      </div>
-    )
-  }
+  const firstName = user?.name?.split(' ')[0]
 
   return (
-    <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-6xl mx-auto">
-        {/* Success Message */}
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-green-100 rounded-full mb-6">
-            <CheckCircle className="w-10 h-10 text-green-600" />
-          </div>
-          <h1 className="text-4xl font-bold text-gray-900 mb-3">
-            Order Placed Successfully!
+    <main className="mx-auto box-border flex max-w-[1280px] flex-wrap items-start gap-14 px-10 pt-14 pb-24 max-md:gap-6 max-md:px-4 max-md:pt-7 max-md:pb-12">
+      {failed ? (
+        <div className="flex-1">
+          <Alert
+            tone="error"
+            title="We couldn't load your order"
+            action={
+              <Button variant="outline" size="control-sm" onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </Button>
+            }
+          >
+            Your order went through. Check your connection and try again, or find it in{' '}
+            <Link to="/account/orders" className={inlineLink}>
+              My orders
+            </Link>
+            .
+          </Alert>
+        </div>
+      ) : !order ? (
+        <ConfirmationSkeleton />
+      ) : (
+        <Confirmation order={order} firstName={firstName} email={user?.email} deliveryOptions={delivery?.options} />
+      )}
+    </main>
+  )
+}
+
+function Confirmation({
+  order,
+  firstName,
+  email,
+  deliveryOptions,
+}: {
+  order: Order
+  firstName?: string
+  email?: string
+  deliveryOptions?: { method: string; minDays: number; maxDays: number }[]
+}) {
+  const code = orderCode(order)
+  const option = deliveryOptions?.find((o) => o.method === order.deliveryMethod)
+  const items = order.items.map((item) => ({
+    key: item.id,
+    name: item.product.name,
+    detail: orderItemDetail(item),
+    quantity: item.quantity,
+    price: Number(item.price) * item.quantity,
+    image: orderItemImage(item),
+  }))
+
+  const summary = (
+    <OrderSummary
+      title={`Order ${code}`}
+      items={items}
+      subtotal={order.subtotal}
+      shipping={order.shippingFee}
+      total={order.total}
+      className="max-md:p-5"
+    />
+  )
+
+  return (
+    <>
+      <section className="flex min-w-0 flex-[999_1_560px] flex-col gap-8 max-md:gap-6">
+        <div className="flex flex-col items-start gap-3.5 max-md:gap-3">
+          <span className="grid size-14 place-items-center rounded-full bg-brand-100 text-success-600">
+            <CircleCheck aria-hidden="true" strokeWidth={1.75} className="size-7" />
+          </span>
+          <span className="text-[11px] leading-4 font-bold tracking-[0.08em] text-accent-600 uppercase">Order placed</span>
+          <h1 className="m-0 font-display text-[52px] leading-[1.05] font-semibold tracking-[-0.02em] max-md:text-[36px]">
+            {firstName ? `Thank you, ${firstName}.` : 'Thank you.'}
           </h1>
-          <p className="text-gray-600 text-lg">
-            Thank you for your purchase. Your order ID is{' '}
-            <span className="font-semibold text-purple-600">#{order.id.slice(0, 8)}</span>
+          <p className="m-0 max-w-[520px] text-[17px] leading-[26px] text-ink-600 max-md:text-[15px] max-md:leading-[22px]">
+            Your order <b className="text-ink-900">{code}</b> is confirmed.
+            {email && (
+              <>
+                {' '}
+                We've emailed the details to <b className="text-ink-900">{email}</b>.
+              </>
+            )}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column - Order Info */}
-          <div className="lg:col-span-1 space-y-6">
-            {/* Order Summary Card */}
-            <Card className="border-l-4 border-l-green-500">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg">Order Summary</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-gray-600">
-                    <Calendar className="w-4 h-4" />
-                    <span className="text-sm">Order Date</span>
-                  </div>
-                  <span className="font-medium text-sm">
-                    {new Date(order.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-gray-600">
-                    <ShoppingBag className="w-4 h-4" />
-                    <span className="text-sm">Items</span>
-                  </div>
-                  <span className="font-medium text-sm">{order.items.length}</span>
-                </div>
-                <div className="border-t pt-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-gray-600">
-                      <DollarSign className="w-4 h-4" />
-                      <span className="text-sm">Total</span>
-                    </div>
-                    <span className="font-bold text-xl text-purple-600">
-                      ${Number(order.total).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Shipping Address Card */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <MapPin className="w-5 h-5" />
-                  Shipping Address
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-gray-700 text-sm leading-relaxed">{order.shippingAddress}</p>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Right Column - Order Items */}
-          <div className="lg:col-span-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <Package className="w-6 h-6" />
-                  Order Items ({order.items.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {order.items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex gap-4 p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors"
-                    >
-                      {item.image && (
-                        <img
-                          src={item.image}
-                          alt={item.product.name}
-                          className="w-24 h-24 object-cover rounded-lg shadow-sm"
-                        />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-gray-900 truncate">{item.product.name}</h3>
-                        <p className="text-sm text-gray-500 mt-1">
-                          {item.size && <span>Size: {item.size}</span>}
-                          {item.size && item.color && <span className="mx-2">•</span>}
-                          {item.color && <span>Color: {item.color}</span>}
-                        </p>
-                        <div className="flex items-center justify-between mt-3">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm text-gray-600">Qty:</span>
-                            <span className="font-medium">{item.quantity}</span>
-                          </div>
-                          <span className="font-bold text-lg text-purple-600">
-                            ${(Number(item.price) * item.quantity).toFixed(2)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Order Total */}
-                  <div className="border-t-2 border-gray-200 pt-4 mt-6">
-                    <div className="flex items-center justify-between">
-                      <span className="text-lg font-semibold text-gray-700">Order Total</span>
-                      <span className="text-2xl font-bold text-purple-600">
-                        ${Number(order.total).toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+        <div className="flex flex-col gap-5 rounded-[20px] border border-border-200 p-7 max-md:p-5">
+          <h2 className="m-0 font-display text-xl leading-[1.15] font-semibold tracking-[-0.01em]">What happens next</h2>
+          <ProgressTimeline
+            label="Order progress"
+            steps={[
+              { label: 'Order placed', detail: formatDateTime(order.createdAt), done: true },
+              { label: 'Processing', detail: "We're packing your order" },
+              { label: 'Shipped', detail: 'Tracking link by email' },
+              { label: 'Delivered', detail: option ? `Est. ${deliveryWindow(order.createdAt, option)}` : undefined },
+            ]}
+          />
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-4 mt-8">
-          <Link to="/orders" className="flex-1">
-            <Button
-              variant="outline"
-              className="w-full border-purple-600 text-purple-600 hover:bg-purple-50 h-12 text-base"
-            >
-              View Order History
-            </Button>
+        <div className="md:hidden">{summary}</div>
+
+        <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
+          <InfoTile icon={MapPin} label="Delivering to" lines={orderAddressLines(order)} />
+          <InfoTile
+            icon={Truck}
+            label="Delivery"
+            lines={[deliveryLine(order), ...(option ? [`Arrives in ${deliveryDays(option)}`] : [])]}
+          />
+          <InfoTile icon={CreditCard} label="Payment" lines={[
+              paymentLine(order),
+              isCashOnDelivery(order) ? `Pay ${formatMoney(order.total)} on delivery` : `Charged ${formatMoney(order.total)}`,
+            ]} />
+        </div>
+
+        <div className="flex flex-wrap gap-3 max-md:flex-col">
+          <Link to={`/account/orders/${code}`} className={cn(buttonVariants({ size: 'control' }), 'px-6 no-underline')}>
+            View order
+            <ArrowRight aria-hidden="true" />
           </Link>
-          <Link to="/products" className="flex-1">
-            <Button className="w-full bg-purple-600 hover:bg-purple-700 text-white h-12 text-base">
-              Continue Shopping
-              <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
+          <Link to="/" className={cn(buttonVariants({ variant: 'outline', size: 'control' }), 'px-6 no-underline')}>
+            Continue shopping
           </Link>
         </div>
-      </div>
-    </div>
+
+        <p className="m-0 text-sm text-ink-600 max-md:text-[13px] max-md:leading-[18px]">
+          Need to change something? <span className="max-md:hidden">You can cancel</span>
+          <span className="md:hidden">Cancel</span> from{' '}
+          <Link to="/account/orders" className={inlineLink}>
+            My orders
+          </Link>{' '}
+          while it's <span className="max-md:hidden">still Pending, or{' '}
+          <a href={LEGAL_LINKS.help} className={inlineLink}>
+            contact us
+          </a>
+          .</span>
+          <span className="md:hidden">Pending.</span>
+        </p>
+      </section>
+
+      <div className="min-w-0 max-w-[440px] flex-[1_1_380px] max-md:hidden">{summary}</div>
+    </>
+  )
+}
+
+function ConfirmationSkeleton() {
+  return (
+    <>
+      <section aria-busy="true" aria-label="Loading your order" className="flex min-w-0 flex-[999_1_560px] flex-col gap-8">
+        <Skeleton className="size-14 rounded-full" />
+        <Skeleton className="h-12 w-[60%]" />
+        <Skeleton className="h-5 w-[80%]" />
+        <Skeleton className="h-[186px] w-full rounded-[20px]" />
+        <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
+          <Skeleton className="h-[120px] rounded-md" />
+          <Skeleton className="h-[120px] rounded-md" />
+          <Skeleton className="h-[120px] rounded-md" />
+        </div>
+      </section>
+      <Skeleton className="h-[430px] max-w-[440px] flex-[1_1_380px] rounded-lg max-md:hidden" />
+    </>
   )
 }

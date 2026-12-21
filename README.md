@@ -100,12 +100,12 @@ Role: ADMIN
 Use these credentials to test regular user functionality:
 
 ```
-Email: test@example.com
-Password: password123
+Email: test@urbanvogue.com
+Password: Test123!
 Role: USER
 ```
 
-> **Note**: The test user needs to be registered first. You can register a new user via the registration form, or use the seed script to create additional test users.
+> **Note**: Both users are created by the seed script (`npx ts-node prisma/seed.ts`).
 
 ## Environment Variables
 
@@ -126,7 +126,7 @@ EMAIL_USER="your-ethereal-email"
 EMAIL_PASSWORD="your-ethereal-password"
 EMAIL_FROM="Urban Vogue <noreply@urbanvogue.com>"
 
-# Frontend URL (for password reset links)
+# Frontend URL (allowed CORS origin)
 FRONTEND_URL="http://localhost:5173"
 ```
 
@@ -135,7 +135,7 @@ FRONTEND_URL="http://localhost:5173"
 ### Authentication
 - User registration with email validation
 - User login with JWT tokens
-- Password reset via email
+- Password reset with a 6-digit emailed code (forgot → verify code → new password)
 - **Refresh tokens** for seamless session management
 - Automatic token refresh on 401 errors
 - Secure logout (invalidates refresh token)

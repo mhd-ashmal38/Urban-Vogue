@@ -4,9 +4,52 @@ import api from './api'
 export interface Category {
   id: string
   name: string
+  /** URL key, e.g. "t-shirts". */
+  slug: string
   description: string | null
+  /** Null for top-level groups (Topwear, Bottomwear, Footwear). */
+  parentId: string | null
+  /** Included on product detail, for breadcrumbs. */
+  parent?: Category | null
   createdAt: string
   updatedAt: string
+}
+
+/** A top-level group with its subcategories (GET /categories/tree). */
+export interface CategoryGroup extends Category {
+  children: Category[]
+}
+
+export type CatalogSort = 'newest' | 'price-asc' | 'price-desc' | 'best-selling'
+
+export interface CatalogQuery {
+  q?: string
+  category?: string
+  sub?: string[]
+  minPrice?: number
+  maxPrice?: number
+  size?: string[]
+  colour?: string[]
+  inStock?: boolean
+  sort?: CatalogSort
+  page?: number
+  limit?: number
+}
+
+export interface CatalogFacets {
+  colours: string[]
+  sizes: string[]
+  price: { min: number; max: number }
+  /** The chosen group's subcategories with product counts. */
+  subcategories: { slug: string; name: string; count: number }[]
+}
+
+export interface CatalogPage {
+  items: Product[]
+  total: number
+  page: number
+  limit: number
+  facets: CatalogFacets
 }
 
 export interface ProductVariant {
@@ -25,6 +68,8 @@ export interface Product {
   name: string
   description: string | null
   price: number
+  /** Original price when on sale. */
+  compareAtPrice: number | null
   categoryId: string
   category: Category
   variants: ProductVariant[]
@@ -93,6 +138,12 @@ interface BulkDeleteCategoriesResponse {
 
 // Categories API methods
 export const categoriesApi = {
+  /** Groups with their subcategories, for navigation and filters. */
+  getTree: async (): Promise<CategoryGroup[]> => {
+    const response = await api.get<CategoryGroup[]>('/categories/tree')
+    return response.data
+  },
+
   // Get all categories
   getAll: async (): Promise<Category[]> => {
     const response = await api.get<Category[]>('/categories')
@@ -134,6 +185,25 @@ export const categoriesApi = {
 
 // Products API methods
 export const productsApi = {
+  /** Shop listing: filters, sort and paging, with filter facets. */
+  catalog: async (query: CatalogQuery, signal?: AbortSignal): Promise<CatalogPage> => {
+    const params = {
+      ...query,
+      sub: query.sub?.length ? query.sub.join(',') : undefined,
+      size: query.size?.length ? query.size.join(',') : undefined,
+      colour: query.colour?.length ? query.colour.join(',') : undefined,
+      inStock: query.inStock || undefined,
+    }
+    const response = await api.get<CatalogPage>('/products/catalog', { params, signal })
+    return response.data
+  },
+
+  /** "You may also like": same subcategory, then the same group. */
+  related: async (id: string, limit = 4): Promise<Product[]> => {
+    const response = await api.get<Product[]>(`/products/${id}/related`, { params: { limit } })
+    return response.data
+  },
+
   // Get all products (optional category filter)
   getAll: async (categoryId?: string): Promise<Product[]> => {
     const params = categoryId ? { categoryId } : {}

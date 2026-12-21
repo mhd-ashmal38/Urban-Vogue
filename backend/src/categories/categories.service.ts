@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
@@ -26,8 +30,9 @@ export class CategoriesService {
    * @returns The created category
    */
   async create(createCategoryDto: CreateCategoryDto) {
+    const { slug, ...data } = createCategoryDto;
     const category = await this.prisma.category.create({
-      data: createCategoryDto,
+      data: { ...data, slug: slug ?? slugify(data.name) },
     });
 
     return category;
@@ -43,6 +48,20 @@ export class CategoriesService {
     });
 
     return categories;
+  }
+
+  /**
+   * Top-level groups with their subcategories, for shop navigation.
+   * @returns Groups in display order, each with `children` in display order
+   */
+  async findTree() {
+    return this.prisma.category.findMany({
+      where: { parentId: null },
+      orderBy: [{ position: 'asc' }, { name: 'asc' }],
+      include: {
+        children: { orderBy: [{ position: 'asc' }, { name: 'asc' }] },
+      },
+    });
   }
 
   /**
@@ -111,6 +130,7 @@ export class CategoriesService {
   async remove(id: string) {
     // Check if category exists first
     await this.findOne(id);
+    await this.assertNoChildren([id]);
 
     const category = await this.prisma.category.delete({
       where: { id },
@@ -128,6 +148,7 @@ export class CategoriesService {
    * deleting categories will also delete all their products
    */
   async bulkRemove(ids: string[]) {
+    await this.assertNoChildren(ids);
     const result = await this.prisma.category.deleteMany({
       where: {
         id: {
@@ -140,4 +161,24 @@ export class CategoriesService {
       count: result.count,
     };
   }
+
+  /** A group can't be deleted while it still has subcategories (FK is RESTRICT). */
+  private async assertNoChildren(ids: string[]) {
+    const child = await this.prisma.category.findFirst({
+      where: { parentId: { in: ids }, id: { notIn: ids } },
+    });
+    if (child) {
+      throw new ConflictException(
+        `Move or delete its subcategories first, such as "${child.name}".`,
+      );
+    }
+  }
+}
+
+/** "T-Shirts & Tops" -> "t-shirts-tops" */
+function slugify(name: string) {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }

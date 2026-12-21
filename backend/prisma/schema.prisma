@@ -13,43 +13,66 @@ enum Role {
 }
 
 model User {
-  id                 String    @id @default(uuid())
+  id                 String         @id @default(uuid())
   name               String?
-  email              String    @unique
+  email              String         @unique
   password           String
-  role               Role      @default(USER)
-  isActive           Boolean   @default(true)
+  role               Role           @default(USER)
+  isActive           Boolean        @default(true)
+  phone              String?
+  /// "Offers and members-only sales" emails.
+  marketingOptIn     Boolean        @default(false)
+  /// "New drops and restocks" emails.
+  newDropsOptIn      Boolean        @default(true)
+  /// Price-drop and back-in-stock emails for wishlist items.
+  wishlistAlerts     Boolean        @default(true)
   resetToken         String?
   resetTokenExpiry   DateTime?
+  resetAttempts      Int            @default(0)
   refreshToken       String?
   refreshTokenExpiry DateTime?
   cart               Cart?
   orders             Order[]
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  addresses          Address[]
+  wishlist           WishlistItem[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 }
 
 model Category {
-  id          String    @id @default(uuid())
-  name        String    @unique
+  id          String     @id @default(uuid())
+  name        String     @unique
+  /// URL key, e.g. "t-shirts" in /products?category=topwear&sub=t-shirts
+  slug        String     @unique
   description String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  /// Top-level groups (Topwear, Bottomwear, Footwear) have no parent.
+  parentId    String?
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    Category[] @relation("CategoryTree")
+  /// Display order among siblings in navigation (lowest first).
+  position    Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
   products    Product[]
+
+  @@index([parentId])
 }
 
 model Product {
-  id          String           @id @default(uuid())
-  name        String
-  description String?
-  price       Decimal          @db.Decimal(10, 2)
-  categoryId  String
-  category    Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  variants    ProductVariant[]
-  cartItems   CartItem[]
-  orderItems  OrderItem[]
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id             String           @id @default(uuid())
+  name           String
+  description    String?
+  price          Decimal          @db.Decimal(10, 2)
+  /// Original price when on sale; shown struck through. Null = not on sale.
+  compareAtPrice Decimal?         @db.Decimal(10, 2)
+  categoryId     String
+  category       Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants       ProductVariant[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  wishlistItems  WishlistItem[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@index([categoryId])
 }
@@ -60,7 +83,7 @@ model ProductVariant {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   color     String
   images    String[]
-  sizeStock Json     // Store as JSON: { "XS": 5, "S": 10, "M": 8, "L": 0, "XL": 3, "XXL": 0 }
+  sizeStock Json // Store as JSON: { "XS": 5, "S": 10, "M": 8, "L": 0, "XL": 3, "XXL": 0 }
   price     Decimal? @db.Decimal(10, 2)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -105,19 +128,47 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum DeliveryMethod {
+  STANDARD
+  EXPRESS
+}
+
+enum PaymentMethod {
+  CARD
+  CASH_ON_DELIVERY
+}
+
 model Order {
-  id              String      @id @default(uuid())
+  id              String         @id @default(uuid())
+  /// Customer-facing number, shown as "UV-10482".
+  orderNumber     Int            @unique @default(autoincrement())
   userId          String
-  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  total           Decimal     @db.Decimal(10, 2)
-  status          OrderStatus @default(PENDING)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subtotal        Decimal        @default(0) @db.Decimal(10, 2)
+  shippingFee     Decimal        @default(0) @db.Decimal(10, 2)
+  total           Decimal        @db.Decimal(10, 2)
+  status          OrderStatus    @default(PENDING)
+  deliveryMethod  DeliveryMethod @default(STANDARD)
+  paymentMethod   PaymentMethod  @default(CARD)
+  /// Simulated payment: only the brand and last 4 digits are kept.
+  cardBrand       String?
+  cardLast4       String?
+  carrier         String?
+  trackingNumber  String?
+  processingAt    DateTime?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  cancelledAt     DateTime?
   shippingAddress String
+  addressId       String?
+  address         Address?       @relation(fields: [addressId], references: [id], onDelete: SetNull)
   items           OrderItem[]
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   @@index([userId])
   @@index([status])
+  @@index([addressId])
 }
 
 model OrderItem {
@@ -135,4 +186,44 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId])
+}
+
+model Address {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Short name such as "Home" or "Work".
+  label         String?
+  fullName      String
+  streetAddress String
+  apartment     String?
+  city          String
+  state         String
+  zipCode       String
+  country       String
+  phone         String
+  isPrimary     Boolean  @default(false)
+  orders        Order[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model WishlistItem {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  color      String?
+  size       String?
+  /// Price when saved, to show "Price dropped".
+  savedPrice Decimal  @db.Decimal(10, 2)
+  /// Email when this item is back in stock.
+  notify     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId])
 }

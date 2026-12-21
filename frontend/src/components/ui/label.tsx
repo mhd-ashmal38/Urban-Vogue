@@ -8,7 +8,7 @@ function Label({
   return (
     <label
       className={cn(
-        "block text-sm font-semibold text-gray-700 mb-2",
+        "mb-2 block text-sm font-semibold text-ink-900",
         className
       )}
       {...props}

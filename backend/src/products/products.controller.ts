@@ -24,6 +24,7 @@ import {
 } from '@nestjs/swagger';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ProductsService } from './products.service';
+import { CatalogQueryDto } from './dto/catalog-query.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -100,6 +101,23 @@ export class ProductsController {
   }
 
   /**
+   * GET /products/catalog
+   * Shop listing with filters, sort and paging (public)
+   * @returns { items, total, page, limit, facets }
+   */
+  @Get('catalog')
+  @ApiOperation({
+    summary: 'Browse products with filters, sort and paging (public)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'A page of products with the total and filter facets',
+  })
+  catalog(@Query() query: CatalogQueryDto) {
+    return this.productsService.catalog(query);
+  }
+
+  /**
    * GET /products/search
    * Search products by name (public)
    * @param query - Search query string
@@ -119,6 +137,24 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Search results' })
   search(@Query('q') query: string) {
     return this.productsService.search(query);
+  }
+
+  /**
+   * GET /products/:id/related
+   * "You may also like": same subcategory, then the same group (public)
+   */
+  @Get(':id/related')
+  @ApiOperation({ summary: 'Get products related to a product (public)' })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    description: 'How many, 1-12 (default 4)',
+  })
+  @ApiResponse({ status: 200, description: 'Related products' })
+  @ApiResponse({ status: 404, description: 'Product not found' })
+  related(@Param('id') id: string, @Query('limit') limit?: string) {
+    const n = Math.min(Math.max(Number(limit) || 4, 1), 12);
+    return this.productsService.related(id, n);
   }
 
   /**

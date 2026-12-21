@@ -3,82 +3,52 @@ import { MailerService } from '@nestjs-modules/mailer';
 import * as fs from 'fs';
 import * as path from 'path';
 
+const PASSWORD_RESET_TEMPLATE = path.join(
+  process.cwd(),
+  'templates',
+  'password-reset.hbs',
+);
+
 /**
- * EmailService - Handles email sending
- *
- * This service:
- * - Sends emails using Nodemailer
- * - Used for password reset emails
- * - Can be extended for other email types (welcome, notifications, etc.)
+ * EmailService - Handles email sending via Nodemailer
  */
 @Injectable()
 export class EmailService {
+  private passwordResetTemplate?: string;
+
   constructor(private mailerService: MailerService) {}
 
   /**
-   * Send password reset email
-   * @param email - User's email address
-   * @param resetToken - Password reset token
-   * @param resetLink - Full reset link (frontend URL + token)
-   *
-   * In production, you would:
-   * - Use your frontend URL for the reset link
-   * - Customize the email template with HTML
-   * - Add branding and styling
+   * Send the 6-digit password reset code.
+   * @param email - Recipient address
+   * @param code - The plain reset code (only its hash is stored)
+   * @param expiresInMinutes - Shown in the email copy
    */
-  async sendPasswordResetEmail(
+  async sendPasswordResetCode(
     email: string,
-    resetToken: string,
-    resetLink?: string,
+    code: string,
+    expiresInMinutes: number,
   ) {
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-    const link =
-      resetLink || `${frontendUrl}/reset-password?token=${resetToken}`;
-
-    // Read HTML template from file
-    const templatePath = path.join(
-      process.cwd(),
-      'templates',
-      'password-reset.hbs',
-    );
-    let htmlContent = '';
-
-    try {
-      htmlContent = fs.readFileSync(templatePath, 'utf-8');
-    } catch (error) {
-      console.error('Error reading email template:', error);
-      // Fallback to simple HTML if template file not found
-      htmlContent = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-          <h1>Password Reset Request</h1>
-          <p>Click the link below to reset your password:</p>
-          <a href="${link}">Reset Password</a>
-          <p>This link will expire in 1 hour.</p>
-        </div>
-      `;
-    }
-
-    // Replace placeholders with actual values
-    htmlContent = htmlContent.replace(/\{\{resetLink\}\}/g, link);
-    htmlContent = htmlContent.replace(/\{\{resetToken\}\}/g, resetToken);
-    htmlContent = htmlContent.replace(/\{\{email\}\}/g, email);
+    const html = this.getPasswordResetTemplate()
+      .replace(/\{\{code\}\}/g, code)
+      .replace(/\{\{expiresInMinutes\}\}/g, String(expiresInMinutes));
 
     await this.mailerService.sendMail({
       to: email,
-      subject: 'Password Reset Request - Urban Vogue',
-      html: htmlContent,
-      text: `
-        You requested a password reset for your Urban Vogue account.
-
-        Click the link below to reset your password:
-        ${link}
-
-        This link will expire in 1 hour.
-
-        If you didn't request this, please ignore this email.
-      `,
+      subject: `${code} is your Urban Vogue reset code`,
+      html,
+      text: [
+        `Your Urban Vogue password reset code is ${code}.`,
+        `It expires in ${expiresInMinutes} minutes.`,
+        "Didn't ask for this? You can ignore this email — your password stays the same.",
+      ].join('\n\n'),
     });
+  }
 
-    return { message: 'Email sent successfully' };
+  private getPasswordResetTemplate() {
+    this.passwordResetTemplate ??= fs.existsSync(PASSWORD_RESET_TEMPLATE)
+      ? fs.readFileSync(PASSWORD_RESET_TEMPLATE, 'utf-8')
+      : '<p>Your Urban Vogue reset code is <strong>{{code}}</strong>. It expires in {{expiresInMinutes}} minutes.</p>';
+    return this.passwordResetTemplate;
   }
 }

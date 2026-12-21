@@ -55,6 +55,17 @@ export class CreateProductDto {
   price: number;
 
   @ApiProperty({
+    example: 69.99,
+    description:
+      'Original price when on sale (shown struck through); omit or null when not on sale',
+    required: false,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  compareAtPrice?: number | null;
+
+  @ApiProperty({
     example: 'uuid-of-category',
     description: 'Category ID (must exist)',
   })

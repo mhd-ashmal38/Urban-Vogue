@@ -19,6 +19,7 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { VerifyResetCodeDto } from './dto/verify-reset-code.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -74,7 +75,7 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register a new user' })
   @ApiResponse({ status: 201, description: 'User successfully registered' })
-  @ApiResponse({ status: 401, description: 'User already exists' })
+  @ApiResponse({ status: 409, description: 'User already exists' })
   @ApiBody({ type: RegisterDto })
   register(@Body() registerDto: RegisterDto) {
     return this.authService.register(registerDto);
@@ -156,59 +157,54 @@ export class AuthController {
 
   /**
    * POST /auth/forgot-password
-   * Request password reset
-   * @param forgotPasswordDto - User's email
-   * @returns Success message with reset token (for testing)
+   * Step 1 of 3: email a 6-digit reset code (expires in 10 minutes).
    *
-   * HTTP Status: 200 OK
+   * Always returns the same message so the response never reveals
+   * whether an account exists for the email.
    *
-   * Example request body:
-   * {
-   *   "email": "user@example.com"
-   * }
-   *
-   * Example response:
-   * {
-   *   "message": "Password reset token generated",
-   *   "resetToken": "abc123..."
-   * }
-   *
-   * Note: In production, the resetToken would be sent via email
-   * and not returned in the response
+   * Example request body: { "email": "user@example.com" }
    */
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Request password reset' })
-  @ApiResponse({ status: 200, description: 'Password reset email sent' })
+  @ApiOperation({ summary: 'Email a 6-digit password reset code' })
+  @ApiResponse({ status: 200, description: 'Code sent if the account exists' })
   @ApiBody({ type: ForgotPasswordDto })
   forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
     return this.authService.forgotPassword(forgotPasswordDto);
   }
 
   /**
+   * POST /auth/verify-reset-code
+   * Step 2 of 3: exchange the emailed code for a single-use reset token.
+   *
+   * Example request body: { "email": "user@example.com", "code": "482913" }
+   * Example response: { "resetToken": "9f86d0..." }
+   */
+  @Post('verify-reset-code')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a password reset code' })
+  @ApiResponse({
+    status: 200,
+    description: 'Code verified, reset token issued',
+  })
+  @ApiResponse({ status: 400, description: 'Incorrect or expired code' })
+  @ApiBody({ type: VerifyResetCodeDto })
+  verifyResetCode(@Body() verifyResetCodeDto: VerifyResetCodeDto) {
+    return this.authService.verifyResetCode(verifyResetCodeDto);
+  }
+
+  /**
    * POST /auth/reset-password
-   * Reset password with token
-   * @param resetPasswordDto - Reset token and new password
-   * @returns Success message
+   * Step 3 of 3: set a new password with the token from verify-reset-code.
+   * Signs the user out of every existing session.
    *
-   * HTTP Status: 200 OK or 401 Unauthorized
-   *
-   * Example request body:
-   * {
-   *   "token": "abc123...",
-   *   "password": "NewPassword123"
-   * }
-   *
-   * Example response:
-   * {
-   *   "message": "Password reset successfully"
-   * }
+   * Example request body: { "token": "9f86d0...", "password": "Wardrobe2026" }
    */
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reset password with token' })
-  @ApiResponse({ status: 200, description: 'Password reset successfully' })
-  @ApiResponse({ status: 401, description: 'Invalid or expired token' })
+  @ApiOperation({ summary: 'Set a new password with a reset token' })
+  @ApiResponse({ status: 200, description: 'Password updated' })
+  @ApiResponse({ status: 400, description: 'Invalid or expired reset token' })
   @ApiBody({ type: ResetPasswordDto })
   resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
     return this.authService.resetPassword(resetPasswordDto);

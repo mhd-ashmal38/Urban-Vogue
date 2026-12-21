@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, User } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -16,6 +18,28 @@ import { UpdateUserDto } from './dto/update-user.dto';
  * - NestJS creates and provides the PrismaService instance
  * - We can use this.prisma to access database methods
  */
+export const PASSWORD_SALT_ROUNDS = 10;
+
+/**
+ * Strip credentials and one-time secrets before a user leaves the service.
+ */
+export function toPublicUser(user: User) {
+  /* eslint-disable @typescript-eslint/no-unused-vars */
+  const {
+    password,
+    resetToken,
+    resetTokenExpiry,
+    resetAttempts,
+    refreshToken,
+    refreshTokenExpiry,
+    ...publicUser
+  } = user;
+  /* eslint-enable @typescript-eslint/no-unused-vars */
+  return publicUser;
+}
+
+export type PublicUser = ReturnType<typeof toPublicUser>;
+
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
@@ -26,16 +50,18 @@ export class UsersService {
    * @returns The created user (without password for security)
    */
   async create(createUserDto: CreateUserDto) {
-    // Hash the password before storing (we'll add bcrypt later)
-    // For now, storing plain text (NOT secure - we'll fix this)
     const user = await this.prisma.user.create({
-      data: createUserDto,
+      data: {
+        ...createUserDto,
+        email: createUserDto.email.toLowerCase(),
+        password: await bcrypt.hash(
+          createUserDto.password,
+          PASSWORD_SALT_ROUNDS,
+        ),
+      },
     });
 
-    // Remove password from response for security
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, ...userWithoutPassword } = user;
-    return userWithoutPassword;
+    return toPublicUser(user);
   }
 
   /**
@@ -44,12 +70,7 @@ export class UsersService {
    */
   async findAll() {
     const users = await this.prisma.user.findMany();
-    // Remove passwords from all users
-    return users.map((user) => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { password, ...userWithoutPassword } = user;
-      return userWithoutPassword;
-    });
+    return users.map(toPublicUser);
   }
 
   /**
@@ -67,9 +88,7 @@ export class UsersService {
       throw new NotFoundException(`User with ID ${id} not found`);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, ...userWithoutPassword } = user;
-    return userWithoutPassword;
+    return toPublicUser(user);
   }
 
   /**
@@ -79,15 +98,32 @@ export class UsersService {
    * @throws NotFoundException if user doesn't exist
    */
   async findByEmail(email: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const user = await this.findByEmailOrNull(email);
 
     if (!user) {
       throw new NotFoundException(`User with email ${email} not found`);
     }
 
     return user;
+  }
+
+  /**
+   * Find a user by email without throwing, so auth flows can respond
+   * identically whether or not the account exists.
+   */
+  findByEmailOrNull(email: string) {
+    // Case-insensitive so accounts created before emails were normalised still match.
+    return this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    });
+  }
+
+  /**
+   * Update credential and token fields. Internal to auth: these fields are
+   * never accepted from request bodies.
+   */
+  updateCredentials(id: string, data: Prisma.UserUpdateInput) {
+    return this.prisma.user.update({ where: { id }, data });
   }
 
   /**
@@ -123,14 +159,19 @@ export class UsersService {
     // Check if user exists first
     await this.findOne(id);
 
+    const { password, email, ...rest } = updateUserDto;
     const user = await this.prisma.user.update({
       where: { id },
-      data: updateUserDto,
+      data: {
+        ...rest,
+        ...(email && { email: email.toLowerCase() }),
+        ...(password && {
+          password: await bcrypt.hash(password, PASSWORD_SALT_ROUNDS),
+        }),
+      },
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, ...userWithoutPassword } = user;
-    return userWithoutPassword;
+    return toPublicUser(user);
   }
 
   /**
@@ -147,9 +188,7 @@ export class UsersService {
       where: { id },
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, ...userWithoutPassword } = user;
-    return userWithoutPassword;
+    return toPublicUser(user);
   }
 
   /**

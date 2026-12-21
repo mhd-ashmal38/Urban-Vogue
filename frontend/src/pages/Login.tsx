@@ -1,146 +1,166 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import { Mail, Lock } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { useLocation, useNavigate, type Location } from 'react-router-dom'
+import { ArrowRight, Lock, Mail } from 'lucide-react'
 import { toast } from 'sonner'
 import { authApi } from '../services/auth'
+import { getApiErrorMessage } from '../services/api'
 import { useAuthStore } from '../store/authStore'
 import { useCartStore } from '../store/cartStore'
+import SplitLayout from '../components/layout/SplitLayout'
+import LegalFooter from '../components/layout/LegalFooter'
+import { Divider } from '../components/ui/divider'
+import { PageHeading } from '../components/ui/page-heading'
+import { TextLink } from '../components/ui/text-link'
+import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Label } from '../components/ui/label'
-import { P, Small } from '../components/ui/typography'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card'
+import { Checkbox } from '../components/ui/checkbox'
+import { TextField } from '../components/ui/text-field'
+
+const loginSchema = z.object({
+  email: z.email('Enter a valid email, like name@example.com.'),
+  password: z.string().min(1, 'Enter your password.'),
+  remember: z.boolean(),
+})
+
+type LoginForm = z.infer<typeof loginSchema>
+
+interface LoginLocationState {
+  from?: Location
+  notice?: 'password-updated'
+}
 
 export default function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { from, notice } = (location.state ?? {}) as LoginLocationState
   const setAuth = useAuthStore((state) => state.setAuth)
   const mergeGuestCart = useCartStore((state) => state.mergeGuestCart)
-  const [isLoading, setIsLoading] = useState(false)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const validateForm = () => {
-    const errors: { email?: string; password?: string } = {}
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginForm>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: '', password: '', remember: true },
+  })
 
-    if (!email) {
-      errors.email = 'Email is required'
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      errors.email = 'Invalid email address'
-    }
-
-    if (!password) {
-      errors.password = 'Password is required'
-    } else if (password.length < 6) {
-      errors.password = 'Password must be at least 6 characters'
-    }
-
-    setFieldErrors(errors)
-    return Object.keys(errors).length === 0
-  }
-
-  const onSubmit = async (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-
-    if (!validateForm()) {
-      return
-    }
-
-    console.log('Login attempt with:', email)
-    setIsLoading(true)
+  const onSubmit = async ({ email, password, remember }: LoginForm) => {
+    setSubmitError(null)
 
     try {
       const response = await authApi.login({ email, password })
-      console.log('Login successful:', response)
-      setAuth(response.user, response.accessToken, response.refreshToken)
-      toast.success('Login successful!')
 
-      // Merge guest cart with user cart
-      const guestCart = useCartStore.getState()
-      if (guestCart.items.length > 0) {
-        await mergeGuestCart(guestCart.items)
+      // Read the guest cart before setAuth starts loading the account's cart
+      const guestItems = useCartStore.getState().items
+      setAuth(response.user, response.accessToken, response.refreshToken, remember)
+
+      if (guestItems.length > 0) {
+        await mergeGuestCart(guestItems)
       }
 
-      // Redirect based on role
-      if (response.user.role === 'ADMIN') {
-        navigate('/admin/dashboard')
-      } else {
-        navigate('/products')
-      }
-    } catch (err: unknown) {
-      console.error('Login error:', err)
-      const error = err as { response?: { data?: { message?: string } } }
-      toast.error(error.response?.data?.message || 'Login failed. Please try again.')
-    } finally {
-      setIsLoading(false)
+      const fallback = response.user.role === 'ADMIN' ? '/admin/dashboard' : '/home'
+      navigate(from ? `${from.pathname}${from.search}` : fallback, { replace: true })
+    } catch (error) {
+      setSubmitError(
+        getApiErrorMessage(error, "We couldn't log you in. Try again in a moment.")
+      )
     }
   }
 
+  const showComingSoon = (provider: string) =>
+    toast.info(`${provider} sign-in is coming soon. Log in with your email for now.`)
+
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4">
-      <Card className="max-w-md w-[90%] max-h-[90vh] shadow-xl">
-        <CardHeader className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-t-xl">
-          <CardTitle className="text-3xl font-bold text-center text-white">Welcome Back</CardTitle>
-          <CardDescription className="text-center text-blue-100 mt-2">Sign in to your account</CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-y-auto flex-1 w-full py-6">
+    <SplitLayout
+      eyebrow="New season · Autumn / Winter"
+      footer={<LegalFooter />}
+      statement="Wear the city."
+      lead="Sign in for early access to new drops and your saved sizes."
+      mobileHeader={{ variant: 'banner' }}
+      topAction={
+        <>
+          No account? <TextLink to="/register">Sign up</TextLink>
+        </>
+      }
+    >
+      <PageHeading
+        eyebrow="Members"
+        title="Welcome back"
+        lead="Log in to track orders, save favourites and check out faster."
+        largeOnMobile
+      />
 
-          <div className="space-y-5 w-full">
-            {/* Email Field */}
-            <div className="w-full">
-              <Label>Email</Label>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                icon={<Mail className="w-5 h-5 text-gray-400" />}
-                placeholder="Enter your email"
-              />
-              {fieldErrors.email && (
-                <Small className="text-red-500 mt-1">{fieldErrors.email}</Small>
-              )}
-            </div>
+      {notice === 'password-updated' && !submitError && (
+        <Alert tone="success" title="Password updated">
+          Log in with your new password.
+        </Alert>
+      )}
+      {submitError && (
+        <Alert tone="error" title="We couldn't log you in">
+          {submitError}
+        </Alert>
+      )}
 
-            {/* Password Field */}
-            <div className="w-full">
-              <Label>Password</Label>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                icon={<Lock className="w-5 h-5 text-gray-400" />}
-                placeholder="Enter your password"
-              />
-              {fieldErrors.password && (
-                <Small className="text-red-500 mt-1">{fieldErrors.password}</Small>
-              )}
-              <div className="text-right mt-1">
-                <Link to="/forgot-password" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                  Forgot password?
-                </Link>
-              </div>
-            </div>
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="contents">
+        <div className="flex flex-col gap-4">
+          <TextField
+            id="login-email"
+            label="Email address"
+            type="email"
+            icon={Mail}
+            placeholder="you@example.com"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register('email')}
+          />
+          <TextField
+            id="login-password"
+            label="Password"
+            type="password"
+            icon={Lock}
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            error={errors.password?.message}
+            labelAction={
+              <TextLink to="/forgot-password" className="text-label-action">
+                Forgot?
+              </TextLink>
+            }
+            {...register('password')}
+          />
+          <Checkbox id="login-remember" label="Keep me signed in" {...register('remember')} />
+        </div>
 
-            {/* Submit Button */}
-            <Button
-              onClick={onSubmit}
-              disabled={isLoading}
-              className="w-full bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-2.5 rounded-lg shadow-md transition-all duration-300"
-            >
-              {isLoading ? 'Logging in...' : 'Login'}
-            </Button>
+        <div className="flex flex-col gap-5">
+          <Button type="submit" size="control" className="w-full" iconRight={ArrowRight} loading={isSubmitting} loadingText="Logging in…">
+            Log in
+          </Button>
+          <Divider>or continue with</Divider>
+          <div className="flex gap-3">
+            {['Google', 'Apple'].map((provider) => (
+              <Button
+                key={provider}
+                type="button"
+                variant="outline"
+                size="control"
+                className="flex-1"
+                onClick={() => showComingSoon(provider)}
+              >
+                {provider}
+              </Button>
+            ))}
           </div>
+        </div>
+      </form>
 
-          {/* Register Link */}
-          <P className="text-center mt-6 text-gray-600">
-            Don't have an account?{' '}
-            <Link to="/register" className="text-blue-600 hover:text-blue-800 font-semibold">
-              Register
-            </Link>
-          </P>
-        </CardContent>
-      </Card>
-    </div>
+      <p className="m-0 text-center text-sm text-ink-600">
+        New to Urban Vogue? <TextLink to="/register">Create account</TextLink>
+      </p>
+    </SplitLayout>
   )
 }

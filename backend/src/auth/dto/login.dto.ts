@@ -1,22 +1,19 @@
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 
 /**
  * LoginDto - Defines the structure for user login
  *
- * This DTO validates login data:
- * - email: Must be a valid email format
- * - password: Must be at least 6 characters
- *
- * This is used for authentication - the service will:
- * 1. Find the user by email
- * 2. Compare the password hash
- * 3. Generate a JWT token if credentials are valid
+ * Password rules are deliberately not enforced here: accounts created under
+ * older rules must still be able to log in.
  */
 export class LoginDto {
-  @IsEmail()
+  @ApiProperty({ example: 'jane@example.com' })
+  @IsEmail({}, { message: 'Enter a valid email, like name@example.com.' })
   email: string;
 
+  @ApiProperty({ example: 'Wardrobe2026' })
   @IsString()
-  @MinLength(6)
+  @IsNotEmpty({ message: 'Enter your password.' })
   password: string;
 }

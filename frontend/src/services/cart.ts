@@ -9,6 +9,8 @@ export interface CartItem {
   size?: string
   color?: string
   image?: string | null
+  /** Units left in this colour and size (from the API; absent for guests). */
+  stock?: number
 }
 
 export interface Cart {
