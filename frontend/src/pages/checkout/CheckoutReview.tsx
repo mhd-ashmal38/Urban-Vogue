@@ -41,7 +41,7 @@ export default function CheckoutReview() {
   const redirect = useCheckoutGuard(4)
   const address = useSelectedAddress()
   const { items, count, subtotal, shipping, total, delivery, deliveryMethod, refresh } = useCheckout()
-  const { addressId, oneOffAddressId, card, billingSameAsDelivery, reset } = useCheckoutStore()
+  const { addressId, oneOffAddressId, paymentMethod, card, billingSameAsDelivery, reset } = useCheckoutStore()
   const clearLocalCart = useCartStore((s) => s.fetchCart)
   const [placing, setPlacing] = useState(false)
   const [changes, setChanges] = useState<string[] | null>(null)
@@ -53,12 +53,18 @@ export default function CheckoutReview() {
   const placeLabel = `Place order · ${formatMoney(total)}`
 
   const placeOrder = async () => {
-    if (!addressId || !card) return
+    if (!addressId || !paymentMethod || (paymentMethod === 'CARD' && !card)) return
     setPlacing(true)
     setError(null)
     setChanges(null)
     try {
-      const order = await orderApi.createOrder({ addressId, deliveryMethod, card, expectedTotal: total })
+      const order = await orderApi.createOrder({
+        addressId,
+        deliveryMethod,
+        paymentMethod,
+        card: paymentMethod === 'CARD' ? (card ?? undefined) : undefined,
+        expectedTotal: total,
+      })
       if (oneOffAddressId) await accountApi.removeAddress(oneOffAddressId).catch(() => undefined)
       reset()
       await clearLocalCart()
@@ -119,8 +125,11 @@ export default function CheckoutReview() {
           {option ? `${option.name} · ${deliveryDays(option)} · ${shipping === 0 ? 'Free' : formatMoney(shipping)}` : '…'}
         </InfoCard>
         <InfoCard label="Payment" changeTo="/checkout/payment">
-          {card ? `${cardBrand(card.number)} ending ${last4(card.number)}` : ''}
-          {billingSameAsDelivery ? ' · Billing same as delivery' : ''}
+          {paymentMethod === 'CASH_ON_DELIVERY'
+            ? `Cash on delivery · Pay ${formatMoney(total)} when it arrives`
+            : card
+              ? `${cardBrand(card.number)} ending ${last4(card.number)}${billingSameAsDelivery ? ' · Billing same as delivery' : ''}`
+              : ''}
         </InfoCard>
       </div>
 

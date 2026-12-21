@@ -34,6 +34,7 @@ export interface Order {
   total: number
   status: OrderStatus
   deliveryMethod: DeliveryMethod
+  paymentMethod: PaymentMethod
   cardBrand: string | null
   cardLast4: string | null
   carrier: string | null
@@ -54,6 +55,8 @@ export interface Order {
   }
 }
 
+export type PaymentMethod = 'CARD' | 'CASH_ON_DELIVERY'
+
 export interface CardDetails {
   number: string
   expiry: string
@@ -64,7 +67,9 @@ export interface CardDetails {
 export interface CreateOrderDto {
   addressId: string
   deliveryMethod: DeliveryMethod
-  card: CardDetails
+  paymentMethod: PaymentMethod
+  /** Required for CARD; left out for cash on delivery. */
+  card?: CardDetails
   /** Total the customer saw; the API answers 409 if it no longer matches. */
   expectedTotal?: number
 }

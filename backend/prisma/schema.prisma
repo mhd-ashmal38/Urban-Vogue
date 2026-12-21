@@ -133,6 +133,11 @@ enum DeliveryMethod {
   EXPRESS
 }
 
+enum PaymentMethod {
+  CARD
+  CASH_ON_DELIVERY
+}
+
 model Order {
   id              String         @id @default(uuid())
   /// Customer-facing number, shown as "UV-10482".
@@ -144,6 +149,7 @@ model Order {
   total           Decimal        @db.Decimal(10, 2)
   status          OrderStatus    @default(PENDING)
   deliveryMethod  DeliveryMethod @default(STANDARD)
+  paymentMethod   PaymentMethod  @default(CARD)
   /// Simulated payment: only the brand and last 4 digits are kept.
   cardBrand       String?
   cardLast4       String?

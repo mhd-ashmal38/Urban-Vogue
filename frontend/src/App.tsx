@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { ScrollToTop } from './components/ScrollToTop'
 import { useAuthStore } from './store/authStore'
 import { useWishlistStore } from './store/wishlistStore'
 import { Toaster } from 'sonner'
@@ -45,6 +46,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Routes>
         {import.meta.env.DEV && <Route path="/dev/components" element={<ComponentPreview />} />}
         <Route element={<GuestRoute />}>

@@ -6,11 +6,12 @@ import {
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { DeliveryMethod } from '@prisma/client';
+import { DeliveryMethod, PaymentMethod } from '@prisma/client';
 
 /** Simulated card: checked for format, never stored or charged. */
 export class CardDto {
@@ -46,10 +47,20 @@ export class CreateOrderDto {
   @IsEnum(DeliveryMethod)
   deliveryMethod: DeliveryMethod;
 
-  @ApiProperty({ type: CardDto })
+  @ApiPropertyOptional({ enum: PaymentMethod, default: PaymentMethod.CARD })
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
+
+  /** Required when paying by card; ignored for cash on delivery. */
+  @ApiPropertyOptional({ type: CardDto })
+  @ValidateIf(
+    (o: CreateOrderDto) =>
+      (o.paymentMethod ?? PaymentMethod.CARD) === PaymentMethod.CARD,
+  )
   @ValidateNested()
   @Type(() => CardDto)
-  card: CardDto;
+  card?: CardDto;
 
   /** Total the customer saw; a mismatch returns 409 so they can review. */
   @ApiPropertyOptional()

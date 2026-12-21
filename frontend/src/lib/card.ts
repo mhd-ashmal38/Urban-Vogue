@@ -9,21 +9,11 @@ export function formatCardNumber(value: string): string {
 
 /** "0828" -> "08 / 28" */
 export function formatExpiry(value: string): string {
+  // Autofill and paste often give a 4-digit year ("12/2028", "1/2028"): keep MM and YY.
+  const full = /^\s*(\d{1,2})\s*\/\s*(?:20)?(\d{2})\s*$/.exec(value)
+  if (full && /\/\s*20\d{2}\s*$/.test(value)) return `${full[1].padStart(2, '0')} / ${full[2]}`
   const d = value.replace(/\D/g, '').slice(0, 4)
   return d.length > 2 ? `${d.slice(0, 2)} / ${d.slice(2)}` : d
-}
-
-function luhn(digits: string): boolean {
-  let sum = 0
-  for (let i = 0; i < digits.length; i++) {
-    let d = Number(digits[digits.length - 1 - i])
-    if (i % 2 === 1) {
-      d *= 2
-      if (d > 9) d -= 9
-    }
-    sum += d
-  }
-  return sum % 10 === 0
 }
 
 export function cardBrand(number: string): string {
@@ -39,7 +29,8 @@ export const last4 = (number: string) => number.replace(/\D/g, '').slice(-4)
 export function validateCard(c: { number: string; expiry: string; cvc: string; name: string }): CardErrors {
   const e: CardErrors = {}
   const digits = c.number.replace(/\D/g, '')
-  if (digits.length < 12 || !luhn(digits)) e.number = 'Enter the 16-digit number on the front of your card.'
+  // Payment is simulated: any 13–19 digit number is accepted (no Luhn check).
+  if (digits.length < 13 || digits.length > 19) e.number = 'Enter the 16-digit number on the front of your card.'
   const m = /^(\d{2}) \/ (\d{2})$/.exec(c.expiry)
   const month = m ? Number(m[1]) : 0
   const expired = m ? new Date(2000 + Number(m[2]), month, 1) <= new Date() : true

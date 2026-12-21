@@ -54,9 +54,11 @@ export function orderAddressLines(order: Pick<Order, 'address' | 'shippingAddres
   return [name, rest.join(', '), `${city}, ${stateZip}`]
 }
 
-/** "Visa ending 4242" */
-export const paymentLine = (o: Pick<Order, 'cardBrand' | 'cardLast4'>) =>
-  o.cardLast4 ? `${o.cardBrand ?? 'Card'} ending ${o.cardLast4}` : 'Card'
+export const isCashOnDelivery = (o: Pick<Order, 'paymentMethod'>) => o.paymentMethod === 'CASH_ON_DELIVERY'
+
+/** "Visa ending 4242", or "Cash on delivery" */
+export const paymentLine = (o: Pick<Order, 'paymentMethod' | 'cardBrand' | 'cardLast4'>) =>
+  isCashOnDelivery(o) ? 'Cash on delivery' : o.cardLast4 ? `${o.cardBrand ?? 'Card'} ending ${o.cardLast4}` : 'Card'
 
 /** "Standard · Free" or "Express · $15.00" */
 export function deliveryLine(o: Pick<Order, 'deliveryMethod' | 'shippingFee'>): string {

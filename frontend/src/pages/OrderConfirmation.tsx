@@ -16,6 +16,7 @@ import {
   orderItemDetail,
   orderItemImage,
   paymentLine,
+  isCashOnDelivery,
 } from '@/lib/order'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -162,7 +163,10 @@ function Confirmation({
             label="Delivery"
             lines={[deliveryLine(order), ...(option ? [`Arrives in ${deliveryDays(option)}`] : [])]}
           />
-          <InfoTile icon={CreditCard} label="Payment" lines={[paymentLine(order), `Charged ${formatMoney(order.total)}`]} />
+          <InfoTile icon={CreditCard} label="Payment" lines={[
+              paymentLine(order),
+              isCashOnDelivery(order) ? `Pay ${formatMoney(order.total)} on delivery` : `Charged ${formatMoney(order.total)}`,
+            ]} />
         </div>
 
         <div className="flex flex-wrap gap-3 max-md:flex-col">

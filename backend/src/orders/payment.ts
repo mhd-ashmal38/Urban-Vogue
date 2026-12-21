@@ -4,19 +4,6 @@ import { CardDto } from './dto/create-order.dto';
 /** Test number that is always declined, to exercise the error state. */
 export const DECLINED_TEST_CARD = '4000000000000002';
 
-function luhn(digits: string): boolean {
-  let sum = 0;
-  for (let i = 0; i < digits.length; i++) {
-    let d = Number(digits[digits.length - 1 - i]);
-    if (i % 2 === 1) {
-      d *= 2;
-      if (d > 9) d -= 9;
-    }
-    sum += d;
-  }
-  return sum % 10 === 0;
-}
-
 function brandOf(digits: string): string {
   if (/^4/.test(digits)) return 'Visa';
   if (/^(5[1-5]|2[2-7])/.test(digits)) return 'Mastercard';
@@ -33,7 +20,8 @@ export function simulateCharge(card: CardDto): {
   last4: string;
 } {
   const digits = card.number.replace(/\s/g, '');
-  if (!luhn(digits)) {
+  // Simulated: any 13–19 digit number passes (no Luhn check).
+  if (!/^\d{13,19}$/.test(digits)) {
     throw new BadRequestException({
       message: 'Check the card number and try again.',
       field: 'number',

@@ -110,7 +110,9 @@ export class OrdersService {
       });
     }
 
-    const card = simulateCharge(dto.card);
+    const paymentMethod = dto.paymentMethod ?? 'CARD';
+    // Cash on delivery: nothing to charge now, so no card details are kept.
+    const card = paymentMethod === 'CARD' ? simulateCharge(dto.card!) : null;
 
     return this.prisma.$transaction(async (tx) => {
       for (const { item, variant } of lines) {
@@ -130,8 +132,9 @@ export class OrdersService {
           subtotal,
           shippingFee: fee,
           total,
-          cardBrand: card.brand,
-          cardLast4: card.last4,
+          paymentMethod,
+          cardBrand: card?.brand ?? null,
+          cardLast4: card?.last4 ?? null,
           status: 'PENDING',
           items: {
             create: lines.map(({ item, variant, price }) => ({

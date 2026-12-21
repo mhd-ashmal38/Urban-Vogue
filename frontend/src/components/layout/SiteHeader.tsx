@@ -1,4 +1,5 @@
 import { accountLinks } from '@/lib/accountLinks'
+import { useWishlistStore } from '@/store/wishlistStore'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Dialog } from 'radix-ui'
@@ -47,6 +48,7 @@ const FEATURE_TINTS = ['bg-brand-100', 'bg-accent-100']
 export default function SiteHeader() {
   const groups = useCategoryTree()
   const bagCount = useCartStore((s) => s.getTotalItems())
+  const wishlistCount = useWishlistStore((s) => s.ids.length)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -68,6 +70,7 @@ export default function SiteHeader() {
   }
 
   const bagLabel = `Bag, ${bagCount} ${bagCount === 1 ? 'item' : 'items'}`
+  const wishlistLabel = `Wishlist, ${wishlistCount} ${wishlistCount === 1 ? 'item' : 'items'}`
 
   return (
     <>
@@ -181,8 +184,9 @@ export default function SiteHeader() {
               inputClassName="h-11 rounded-full border-border-200 bg-surface-100 text-[15px]"
             />
             <AccountMenu isAuthenticated={isAuthenticated} onLogout={handleLogout} />
-            <IconLink to="/wishlist" label="Wishlist">
+            <IconLink to="/wishlist" label={wishlistLabel}>
               <Heart aria-hidden="true" strokeWidth={1.75} className="size-[22px]" />
+              <CountBubble count={wishlistCount} />
             </IconLink>
             <IconLink to="/cart" label={bagLabel}>
               <ShoppingBag aria-hidden="true" strokeWidth={1.75} className="size-[22px]" />
@@ -206,8 +210,9 @@ export default function SiteHeader() {
           <Wordmark className="text-[15px] leading-none" />
         </Link>
         <div className="flex">
-          <IconLink to="/wishlist" label="Wishlist">
+          <IconLink to="/wishlist" label={wishlistLabel}>
             <Heart aria-hidden="true" strokeWidth={1.75} className="size-[22px]" />
+            <CountBubble count={wishlistCount} />
           </IconLink>
           <IconLink to="/cart" label={bagLabel}>
             <ShoppingBag aria-hidden="true" strokeWidth={1.75} className="size-[22px]" />

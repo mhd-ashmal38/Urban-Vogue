@@ -22,6 +22,7 @@ import {
   orderItemDetail,
   orderItemImage,
   paymentLine,
+  isCashOnDelivery,
 } from '@/lib/order'
 import { CARRIER_TRACKING, REFUND_DAYS } from '@/lib/storeInfo'
 import { cn } from '@/lib/utils'
@@ -266,7 +267,7 @@ function OrderView({ order, onChange }: { order: Order; onChange: (o: Order) => 
             )}
           </div>
         )}
-        {status === 'CANCELLED' && (
+        {status === 'CANCELLED' && !isCashOnDelivery(order) && (
           <Alert tone="success" title="Your refund is on its way">
             {formatMoney(order.total)} back to {paymentLine(order)}. Banks usually take {REFUND_DAYS.min}–{REFUND_DAYS.max}{' '}
             business days to show it.
@@ -371,8 +372,11 @@ function OrderView({ order, onChange }: { order: Order; onChange: (o: Order) => 
           )
         }
       >
-        Order {code} ({itemCountLabel(order)}, {formatMoney(order.total)}) will be cancelled. You'll get a full refund to{' '}
-        {paymentLine(order)}, and we'll email you a confirmation. This can't be undone.
+        Order {code} ({itemCountLabel(order)}, {formatMoney(order.total)}) will be cancelled.{' '}
+        {isCashOnDelivery(order)
+          ? "You haven't paid anything yet, so there's nothing to refund."
+          : `You'll get a full refund to ${paymentLine(order)}.`}{' '}
+        We'll email you a confirmation. This can't be undone.
       </ConfirmDialog>
     </>
   )
